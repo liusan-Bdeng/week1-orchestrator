@@ -1,0 +1,21 @@
+a-seed_001: offline-diagnostic, a-seed, a_demo_policy=True, as_of=2026-11-28
+[1] image_understand ok 5 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 1 ms
+{"product_id": "P001", "category_id": "C_MOBILE", "decision": "可退换", "rule_ids": ["R1"], "hops": 4, "reason": "规则 R1，签收 6 天，窗口 7 天；视觉标签：裂痕；标准描述：长度≥5mm 或影响显示；图谱标准 is_non_human=true；【演示假设，待 A/D/F 会签】标签命中暂视作标准匹配，未验证文字阈值或实际成因；读取图谱规则结论：可退换。", "error": null}
+a-seed_002: offline-diagnostic, a-seed, a_demo_policy=True, as_of=2026-11-28
+[1] image_understand ok 0 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 0 ms
+{"product_id": "P005", "category_id": "C_APPLIANCE", "decision": "需人工", "rule_ids": ["R2"], "hops": 4, "reason": "规则 R2，签收 13 天，窗口 15 天；视觉标签：裂痕；标准描述：面板或外壳裂痕需上门检测；图谱标准 is_non_human=true；图谱规则明确要求人工。", "error": null}
+a-seed_003: offline-diagnostic, a-seed, a_demo_policy=True, as_of=2026-11-28
+[1] image_understand ok 1 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 0 ms
+{"product_id": "P007", "category_id": "C_CLOTHING", "decision": "不可退换", "rule_ids": ["R3"], "hops": 4, "reason": "规则 R3，签收 3 天，窗口 7 天；视觉标签：污渍；标准描述：油渍颜料等外部污染视为人为；图谱标准 is_non_human=false；【演示假设，待 A/D/F 会签】标签命中暂视作标准匹配，未验证文字阈值或实际成因；读取图谱规则结论：不可退换。", "error": null}
