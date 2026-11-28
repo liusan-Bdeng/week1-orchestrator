@@ -1,5 +1,0 @@
-a-seed_001 (offline-diagnostic): node_sum=6 ms, total=7 ms, error=14.29%
-a-seed_002 (offline-diagnostic): node_sum=0 ms, total=1 ms, error=100.00%
-a-seed_003 (offline-diagnostic): node_sum=1 ms, total=2 ms, error=50.00%
-结构检查 PASS: 3 runs, 15 rows
-耗时检查 FAIL: 2 runs; 保留真实测量，需真实调用复测

@@ -1,4 +1,0 @@
-rule_id,rule_name,category_id,decision,priority
-R1,手机非人为破损退换,C_MOBILE,可退换,1
-R2,家电外观破损人工检测,C_APPLIANCE,需人工,2
-R3,服饰污渍类破损不予退换,C_CLOTHING,不可退换,3
