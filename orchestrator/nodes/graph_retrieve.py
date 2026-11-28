@@ -1,0 +1,195 @@
+
+"""C-1 图谱检索节点：根据商品 ID 和视觉标签检索售后规则。"""
+
+import logging
+
+from common.error_codes import E02
+
+from ..state import DAMAGE_PRIORITY
+
+logger = logging.getLogger(__name__)
+
+
+def empty_result():
+    """生成独立的空路径结果，避免共享可变列表。"""
+    return {
+        "path_nodes": [],
+        "path_rels": [],
+        "hops": 0,
+        "rule_ids": [],
+        "category_id": None,
+        "error": E02
+    }
+
+
+def validate_path(row):
+    """检查 A-3 图谱检索返回的四字段是否符合 v1.0 契约。"""
+
+    required_keys = {
+        "path_nodes",
+        "path_rels",
+        "hops",
+        "rule_ids"
+    }
+
+    if not isinstance(row, dict):
+        return False
+
+    if set(row.keys()) != required_keys:
+        return False
+
+    # 三个列表均必须为字符串数组
+    for key in ("path_nodes", "path_rels", "rule_ids"):
+        if not isinstance(row[key], list):
+            return False
+
+        if not all(
+            isinstance(item, str) and item.strip()
+            for item in row[key]
+        ):
+            return False
+
+    hops = row["hops"]
+
+    if type(hops) is not int:
+        return False
+
+    # 无匹配规则的合法空结果
+    if hops == 0:
+        return (
+            row["path_nodes"] == []
+            and row["path_rels"] == []
+            and row["rule_ids"] == []
+        )
+
+    # 正常检索只能是 3 跳或 4 跳
+    if hops not in (3, 4):
+        return False
+
+    if len(row["path_nodes"]) != hops + 1:
+        return False
+
+    if len(row["path_rels"]) != hops:
+        return False
+
+    if not row["rule_ids"]:
+        return False
+
+    # 检查规则编号是否已按升序排列
+    if row["rule_ids"] != sorted(row["rule_ids"]):
+        return False
+
+    return True
+
+
+def graph_retrieve(state: dict) -> dict:
+    """符合 interface_v1.md 的公开节点调用入口。"""
+    return {**state, **graph_retrieve_with_tools(state)}
+
+
+def graph_retrieve_with_tools(state: dict, tools=None) -> dict:
+    """
+    图谱检索节点内部实现，支持工具依赖注入。
+
+    输入：
+        product_id：商品 ID
+        image_result：视觉识别结果
+
+    输出：
+        path_nodes：路径节点序列
+        path_rels：路径关系序列
+        hops：检索跳数
+        rule_ids：命中的规则 ID
+        category_id：品类 ID
+
+    异常：
+        商品 ID 缺失或无匹配规则时返回 E02。
+        保留上游错误，不覆盖已有错误码。
+    """
+
+    # 1. 检查上游节点是否存在错误
+    if state.get("error"):
+        return {}
+
+    # 2. 从意图路由节点获取商品 ID
+    product_id = state.get("product_id")
+
+    if not isinstance(product_id, str) or not product_id.strip():
+        return empty_result()
+
+    # 3. 从视觉结果中提取主要破损标签
+    image_result = state.get("image_result") or {}
+
+    damage_types = (
+        image_result.get("damage_types", [])
+        if isinstance(image_result, dict)
+        else []
+    )
+
+    damage_type = None
+
+    if isinstance(damage_types, list):
+        damage_type = next(
+            (
+                label for label in DAMAGE_PRIORITY
+                if label in damage_types
+            ),
+            None
+        )
+
+    # 4. 调用图谱检索工具
+    # 不再依赖 category_id 和 signed_days
+    try:
+        if tools is None:
+            from ..tools.factory import mock_tools
+            tools = mock_tools()
+
+        result = tools.retrieve_policy(
+            product_id=product_id,
+            damage_type=damage_type
+        )
+
+        # 兼容原工程的 Retrieval 封装和普通字典
+        row = result if isinstance(result, dict) else result.path
+
+        # 5. 校验返回的四字段
+        if not validate_path(row):
+            logger.warning("图谱返回结构不符合 v1.0 契约")
+            return empty_result()
+
+        # 6. 处理无匹配规则情况
+        if not row["rule_ids"]:
+            return empty_result()
+
+        # 7. 从路径中提取品类 ID
+        categories = {
+            node.split(":", 1)[1]
+            for node in row["path_nodes"]
+            if node.startswith("Category:")
+            and node.split(":", 1)[1]
+        }
+
+        if len(categories) != 1:
+            return empty_result()
+
+        category_id = next(iter(categories))
+
+        # 检查图谱返回的商品是否与检索商品一致
+        if f"Product:{product_id}" not in row["path_nodes"]:
+            return empty_result()
+
+        # 8. 原样返回图谱四字段，并回填品类 ID
+        return {
+            "path_nodes": row["path_nodes"],
+            "path_rels": row["path_rels"],
+            "hops": row["hops"],
+            "rule_ids": row["rule_ids"],
+            "category_id": category_id
+        }
+
+    except Exception as exc:
+        logger.warning(
+            "图谱检索异常：%s",
+            type(exc).__name__
+        )
+        return empty_result()

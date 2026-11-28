@@ -1,0 +1,23 @@
+[
+  {
+    "run_id": "70358faa92d9459ab1fc81c0bcbc6b7e",
+    "task_id": "mock_001",
+    "engine": "offline-diagnostic",
+    "total_ms": 6,
+    "node_sum_ms": 5
+  },
+  {
+    "run_id": "f58ee2dce44b425894d92c8613235008",
+    "task_id": "mock_002",
+    "engine": "offline-diagnostic",
+    "total_ms": 1,
+    "node_sum_ms": 1
+  },
+  {
+    "run_id": "5abc8f0c5c774ee2b5c3294a8c15e90f",
+    "task_id": "mock_003",
+    "engine": "offline-diagnostic",
+    "total_ms": 1,
+    "node_sum_ms": 0
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "MOCK-001": {
+    "order_id": "MOCK-001",
+    "product_id": "P_MOCK_01",
+    "category_id": "C_MOCK_01",
+    "signed_days": 6
+  },
+  "MOCK-002": {
+    "order_id": "MOCK-002",
+    "product_id": "P_MOCK_01",
+    "category_id": "C_MOCK_01",
+    "signed_days": 9
+  },
+  "MOCK-003": {
+    "order_id": "MOCK-003",
+    "product_id": "P_MOCK_01",
+    "category_id": "C_MOCK_01",
+    "signed_days": 7
+  }
+}

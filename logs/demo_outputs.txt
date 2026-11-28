@@ -1,0 +1,21 @@
+mock_001: LangGraph, mock, a_demo_policy=False, as_of=None
+[1] image_understand ok 28 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 1 ms
+{"product_id": "P_MOCK_01", "category_id": "C_MOCK_01", "decision": "可退换", "rule_ids": ["R_MOCK_CRACK"], "hops": 4, "reason": "依据规则 R_MOCK_CRACK：订单已签收 6 天，规则窗口为 7 天，满足时间窗口要求；主要破损类型为裂痕，严重程度为 2，满足破损阈值要求，符合图谱中的非人为破损标准。最终裁决：可退换。", "error": null}
+mock_002: LangGraph, mock, a_demo_policy=False, as_of=None
+[1] image_understand ok 1 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 1 ms
+{"product_id": "P_MOCK_01", "category_id": "C_MOCK_01", "decision": "不可退换", "rule_ids": ["R_MOCK_CRACK"], "hops": 4, "reason": "依据规则 R_MOCK_CRACK：订单已签收 9 天，规则窗口为 7 天，不满足时间窗口要求；主要破损类型为裂痕，严重程度为 2，满足破损阈值要求，符合图谱中的非人为破损标准。最终裁决：不可退换。", "error": null}
+mock_003: LangGraph, mock, a_demo_policy=False, as_of=None
+[1] image_understand ok 1 ms
+[2] intent_route ok 0 ms
+[3] graph_retrieve ok 0 ms
+[4] order_query ok 0 ms
+[5] decide ok 0 ms
+{"product_id": "P_MOCK_01", "category_id": "C_MOCK_01", "decision": "可退换", "rule_ids": ["R_MOCK_CRACK"], "hops": 4, "reason": "依据规则 R_MOCK_CRACK：订单已签收 7 天，规则窗口为 7 天，满足时间窗口要求；主要破损类型为裂痕，严重程度为 2，满足破损阈值要求，符合图谱中的非人为破损标准。最终裁决：可退换。", "error": null}
