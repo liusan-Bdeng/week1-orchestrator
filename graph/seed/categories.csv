@@ -1,0 +1,6 @@
+category_id,name,level,parent_category_id
+C_MOBILE,手机数码,1,
+C_APPLIANCE,家用电器,1,
+C_CLOTHING,服饰鞋包,1,
+C_FRESH,生鲜果蔬,1,
+C_DIGITAL,电脑办公,1,

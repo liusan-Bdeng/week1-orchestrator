@@ -1,0 +1,4 @@
+rule_id,days,start_from
+R1,7,签收
+R2,15,签收
+R3,7,签收
