@@ -1,0 +1,667 @@
+{
+  "generated": "2026-12-06 12:47:44",
+  "tasks_sha256": "4c0f5ebae9e47f715df22736174a86f54d9c24c8a226d36bcaa7682ee07b14e5",
+  "summary": {
+    "total": 20,
+    "pass": 20,
+    "fail": 0,
+    "answer_distribution": {
+      "可退换": 5,
+      "不可退换": 6,
+      "需人工": 9
+    },
+    "hop_distribution_gold": {
+      "4": 8,
+      "3": 8,
+      "0": 4
+    },
+    "hop_distribution_actual": {
+      "4": 8,
+      "3": 8,
+      "0": 4
+    },
+    "failure_groups": {}
+  },
+  "rows": [
+    {
+      "task_id": "t_001",
+      "query": "屏幕有明显裂痕，用了三天就坏了，能退换吗？（订单号 O20261129001）",
+      "gold_answer": "可退换",
+      "damage_type": "裂痕",
+      "signed_days_from_query": null,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "product_id": "P001",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_002",
+      "query": "开箱发现配件缺件，包装里少了充电头，能退换吗？（订单号 O20261130002）",
+      "gold_answer": "可退换",
+      "damage_type": "缺件",
+      "signed_days_from_query": null,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_missing"
+      ],
+      "product_id": "P002",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_missing"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_003",
+      "query": "外包装被压破了，机器还没拆，签收第 7 天，能退换吗？（订单号 O20261128003）",
+      "gold_answer": "可退换",
+      "damage_type": "包装破损",
+      "signed_days_from_query": 7,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_pkg"
+      ],
+      "product_id": "P001",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_pkg"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_004",
+      "query": "手机屏幕有裂痕，签收已经 9 天了，还能退换吗？（订单号 O20261125004）",
+      "gold_answer": "不可退换",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 9,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1"
+      ],
+      "product_id": "P002",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_005",
+      "query": "机身有液体进过的污渍，可能是自己洒了饮料，能退换吗？（订单号 O20261130005）",
+      "gold_answer": "不可退换",
+      "damage_type": "污渍",
+      "signed_days_from_query": null,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_stain"
+      ],
+      "product_id": "P001",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_stain"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_006",
+      "query": "后盖裂痕，签收正好第 7 天，能退换吗？（订单号 O20261128006）",
+      "gold_answer": "可退换",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 7,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "product_id": "P002",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P002",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_007",
+      "query": "刚收到两天屏幕就有裂痕，不是我摔的，能退换吗？（订单号 O20261203007）",
+      "gold_answer": "可退换",
+      "damage_type": "裂痕",
+      "signed_days_from_query": null,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R1"
+      ],
+      "gold_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "product_id": "P001",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R1"
+      ],
+      "actual_path": [
+        "Product:P001",
+        "Category:C_MOBILE",
+        "Rule:R1",
+        "Window:W_R1",
+        "Standard:S_R1_crack"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_008",
+      "query": "空调外壳有裂痕，签收 10 天，能退换吗？（订单号 O20261124008）",
+      "gold_answer": "需人工",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 10,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R2"
+      ],
+      "gold_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "product_id": "P003",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R2"
+      ],
+      "actual_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_009",
+      "query": "洗衣机包装箱破损，机器还没安装，签收 14 天，能退换吗？（订单号 O20261120009）",
+      "gold_answer": "需人工",
+      "damage_type": "包装破损",
+      "signed_days_from_query": 14,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R2"
+      ],
+      "gold_path": [
+        "Product:P004",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "product_id": "P004",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R2"
+      ],
+      "actual_path": [
+        "Product:P004",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_010",
+      "query": "安装时发现少了排水管，签收第 15 天，能退换吗？（订单号 O20261120010）",
+      "gold_answer": "需人工",
+      "damage_type": "缺件",
+      "signed_days_from_query": 15,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R2"
+      ],
+      "gold_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "product_id": "P003",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R2"
+      ],
+      "actual_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_011",
+      "query": "内筒有明显污渍，签收 8 天，能退换吗？（订单号 O20261126011）",
+      "gold_answer": "需人工",
+      "damage_type": "污渍",
+      "signed_days_from_query": 8,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R2"
+      ],
+      "gold_path": [
+        "Product:P004",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "product_id": "P004",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R2"
+      ],
+      "actual_path": [
+        "Product:P004",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_012",
+      "query": "室内机面板裂了，签收 12 天，怎么处理？（订单号 O20261122012）",
+      "gold_answer": "需人工",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 12,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R2"
+      ],
+      "gold_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "product_id": "P003",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R2"
+      ],
+      "actual_path": [
+        "Product:P003",
+        "Category:C_APPLIANCE",
+        "Rule:R2",
+        "Window:W_R2"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_013",
+      "query": "卫衣上有大片油渍，洗不掉，签收 3 天，能退换吗？（订单号 O20261201013）",
+      "gold_answer": "不可退换",
+      "damage_type": "污渍",
+      "signed_days_from_query": 3,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R3"
+      ],
+      "gold_path": [
+        "Product:P005",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3",
+        "Standard:S_R3_stain"
+      ],
+      "product_id": "P005",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R3"
+      ],
+      "actual_path": [
+        "Product:P005",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3",
+        "Standard:S_R3_stain"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_014",
+      "query": "夹克少了拉链头，签收 5 天，能退换吗？（订单号 O20261130014）",
+      "gold_answer": "不可退换",
+      "damage_type": "缺件",
+      "signed_days_from_query": 5,
+      "gold_hops": 4,
+      "gold_rule_ids": [
+        "R3"
+      ],
+      "gold_path": [
+        "Product:P006",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3",
+        "Standard:S_R3_missing"
+      ],
+      "product_id": "P006",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 4,
+      "actual_rule_ids": [
+        "R3"
+      ],
+      "actual_path": [
+        "Product:P006",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3",
+        "Standard:S_R3_missing"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_015",
+      "query": "卫衣下摆撕裂，签收 8 天，能退换吗？（订单号 O20261126015）",
+      "gold_answer": "不可退换",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 8,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R3"
+      ],
+      "gold_path": [
+        "Product:P005",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3"
+      ],
+      "product_id": "P005",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R3"
+      ],
+      "actual_path": [
+        "Product:P005",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_016",
+      "query": "夹克不喜欢颜色了，签收 2 天，能退换吗？（订单号 O20261202016）",
+      "gold_answer": "不可退换",
+      "damage_type": "无明显破损",
+      "signed_days_from_query": 2,
+      "gold_hops": 3,
+      "gold_rule_ids": [
+        "R3"
+      ],
+      "gold_path": [
+        "Product:P006",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3"
+      ],
+      "product_id": "P006",
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 3,
+      "actual_rule_ids": [
+        "R3"
+      ],
+      "actual_path": [
+        "Product:P006",
+        "Category:C_APPAREL",
+        "Rule:R3",
+        "Window:W_R3"
+      ],
+      "actual_error": null,
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "路径、hops、rule_ids 与实跑一致"
+    },
+    {
+      "task_id": "t_017",
+      "query": "耳机充电仓有裂痕，签收 30 天，能退换吗？（订单号 O20261201017）",
+      "gold_answer": "需人工",
+      "damage_type": "裂痕",
+      "signed_days_from_query": 30,
+      "gold_hops": 0,
+      "gold_rule_ids": [],
+      "gold_path": [],
+      "product_id": null,
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 0,
+      "actual_rule_ids": [],
+      "actual_path": [],
+      "actual_error": "E02",
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "gold_path 为空，按 C_DIGITAL 品类级复核：2 个商品均返回空路径 + E02；tasks.json 未给 product_id，属标注字段缺口"
+    },
+    {
+      "task_id": "t_018",
+      "query": "键盘外包装破损，签收 6 天，能退换吗？（订单号 O20261128018）",
+      "gold_answer": "需人工",
+      "damage_type": "包装破损",
+      "signed_days_from_query": 6,
+      "gold_hops": 0,
+      "gold_rule_ids": [],
+      "gold_path": [],
+      "product_id": null,
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 0,
+      "actual_rule_ids": [],
+      "actual_path": [],
+      "actual_error": "E02",
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "gold_path 为空，按 C_DIGITAL 品类级复核：2 个商品均返回空路径 + E02；tasks.json 未给 product_id，属标注字段缺口"
+    },
+    {
+      "task_id": "t_019",
+      "query": "米袋外包装有污渍，签收 1 天，能退换吗？（订单号 O20261130019）",
+      "gold_answer": "需人工",
+      "damage_type": "污渍",
+      "signed_days_from_query": 1,
+      "gold_hops": 0,
+      "gold_rule_ids": [],
+      "gold_path": [],
+      "product_id": null,
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 0,
+      "actual_rule_ids": [],
+      "actual_path": [],
+      "actual_error": "E02",
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "gold_path 为空，按 C_FRESH 品类级复核：2 个商品均返回空路径 + E02；tasks.json 未给 product_id，属标注字段缺口"
+    },
+    {
+      "task_id": "t_020",
+      "query": "车厘子盒子压破了，果品有破损，签收 2 天，能退换吗？（订单号 O20261129020）",
+      "gold_answer": "需人工",
+      "damage_type": "包装破损",
+      "signed_days_from_query": 2,
+      "gold_hops": 0,
+      "gold_rule_ids": [],
+      "gold_path": [],
+      "product_id": null,
+      "structural_issues": [],
+      "edge_problems": [],
+      "actual_hops": 0,
+      "actual_rule_ids": [],
+      "actual_path": [],
+      "actual_error": "E02",
+      "break_point": null,
+      "conclusion": "通过",
+      "note": "gold_path 为空，按 C_FRESH 品类级复核：2 个商品均返回空路径 + E02；tasks.json 未给 product_id，属标注字段缺口"
+    }
+  ]
+}

@@ -3,18 +3,24 @@
     "order_id": "MOCK-001",
     "product_id": "P_MOCK_01",
     "category_id": "C_MOCK_01",
-    "signed_days": 6
+    "signed_days": 6,
+    "pay_time": "2026-11-18T12:00:00+08:00",
+    "status": "已签收"
   },
   "MOCK-002": {
     "order_id": "MOCK-002",
     "product_id": "P_MOCK_01",
     "category_id": "C_MOCK_01",
-    "signed_days": 9
+    "signed_days": 9,
+    "pay_time": "2026-11-18T12:00:00+08:00",
+    "status": "已签收"
   },
   "MOCK-003": {
     "order_id": "MOCK-003",
     "product_id": "P_MOCK_01",
     "category_id": "C_MOCK_01",
-    "signed_days": 7
+    "signed_days": 7,
+    "pay_time": "2026-11-18T12:00:00+08:00",
+    "status": "已签收"
   }
 }

@@ -1,0 +1,330 @@
+[
+  {
+    "task_id": "t_001",
+    "query": "屏幕有明显裂痕，用了三天就坏了，能退换吗？（订单号 O20261129001）",
+    "image_path": "eval/images/t_001.png",
+    "gold_answer": "可退换",
+    "gold_path": [
+      "Product:P001",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_crack"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_002",
+    "query": "开箱发现配件缺件，包装里少了充电头，能退换吗？（订单号 O20261130002）",
+    "image_path": "eval/images/t_002.png",
+    "gold_answer": "可退换",
+    "gold_path": [
+      "Product:P002",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_missing"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "缺件"
+    }
+  },
+  {
+    "task_id": "t_003",
+    "query": "外包装被压破了，机器还没拆，签收第 7 天，能退换吗？（订单号 O20261128003）",
+    "image_path": "eval/images/t_003.png",
+    "gold_answer": "可退换",
+    "gold_path": [
+      "Product:P001",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_pkg"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "包装破损"
+    }
+  },
+  {
+    "task_id": "t_004",
+    "query": "手机屏幕有裂痕，签收已经 9 天了，还能退换吗？（订单号 O20261125004）",
+    "image_path": "eval/images/t_004.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P002",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_005",
+    "query": "机身有液体进过的污渍，可能是自己洒了饮料，能退换吗？（订单号 O20261130005）",
+    "image_path": "eval/images/t_005.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P001",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_stain"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "污渍"
+    }
+  },
+  {
+    "task_id": "t_006",
+    "query": "后盖裂痕，签收正好第 7 天，能退换吗？（订单号 O20261128006）",
+    "image_path": "eval/images/t_006.png",
+    "gold_answer": "可退换",
+    "gold_path": [
+      "Product:P002",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_crack"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_007",
+    "query": "刚收到两天屏幕就有裂痕，不是我摔的，能退换吗？（订单号 O20261203007）",
+    "image_path": "eval/images/t_007.png",
+    "gold_answer": "可退换",
+    "gold_path": [
+      "Product:P001",
+      "Category:C_MOBILE",
+      "Rule:R1",
+      "Window:W_R1",
+      "Standard:S_R1_crack"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_008",
+    "query": "空调外壳有裂痕，签收 10 天，能退换吗？（订单号 O20261124008）",
+    "image_path": "eval/images/t_008.png",
+    "gold_answer": "需人工",
+    "gold_path": [
+      "Product:P003",
+      "Category:C_APPLIANCE",
+      "Rule:R2",
+      "Window:W_R2"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 15,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_009",
+    "query": "洗衣机包装箱破损，机器还没安装，签收 14 天，能退换吗？（订单号 O20261120009）",
+    "image_path": "eval/images/t_009.png",
+    "gold_answer": "需人工",
+    "gold_path": [
+      "Product:P004",
+      "Category:C_APPLIANCE",
+      "Rule:R2",
+      "Window:W_R2"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 15,
+      "damage_type": "包装破损"
+    }
+  },
+  {
+    "task_id": "t_010",
+    "query": "安装时发现少了排水管，签收第 15 天，能退换吗？（订单号 O20261120010）",
+    "image_path": "eval/images/t_010.png",
+    "gold_answer": "需人工",
+    "gold_path": [
+      "Product:P003",
+      "Category:C_APPLIANCE",
+      "Rule:R2",
+      "Window:W_R2"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 15,
+      "damage_type": "缺件"
+    }
+  },
+  {
+    "task_id": "t_011",
+    "query": "内筒有明显污渍，签收 8 天，能退换吗？（订单号 O20261126011）",
+    "image_path": "eval/images/t_011.png",
+    "gold_answer": "需人工",
+    "gold_path": [
+      "Product:P004",
+      "Category:C_APPLIANCE",
+      "Rule:R2",
+      "Window:W_R2"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 15,
+      "damage_type": "污渍"
+    }
+  },
+  {
+    "task_id": "t_012",
+    "query": "室内机面板裂了，签收 12 天，怎么处理？（订单号 O20261122012）",
+    "image_path": "eval/images/t_012.png",
+    "gold_answer": "需人工",
+    "gold_path": [
+      "Product:P003",
+      "Category:C_APPLIANCE",
+      "Rule:R2",
+      "Window:W_R2"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 15,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_013",
+    "query": "卫衣上有大片油渍，洗不掉，签收 3 天，能退换吗？（订单号 O20261201013）",
+    "image_path": "eval/images/t_013.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P005",
+      "Category:C_APPAREL",
+      "Rule:R3",
+      "Window:W_R3",
+      "Standard:S_R3_stain"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "污渍"
+    }
+  },
+  {
+    "task_id": "t_014",
+    "query": "夹克少了拉链头，签收 5 天，能退换吗？（订单号 O20261130014）",
+    "image_path": "eval/images/t_014.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P006",
+      "Category:C_APPAREL",
+      "Rule:R3",
+      "Window:W_R3",
+      "Standard:S_R3_missing"
+    ],
+    "gold_hops": 4,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "缺件"
+    }
+  },
+  {
+    "task_id": "t_015",
+    "query": "卫衣下摆撕裂，签收 8 天，能退换吗？（订单号 O20261126015）",
+    "image_path": "eval/images/t_015.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P005",
+      "Category:C_APPAREL",
+      "Rule:R3",
+      "Window:W_R3"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_016",
+    "query": "夹克不喜欢颜色了，签收 2 天，能退换吗？（订单号 O20261202016）",
+    "image_path": "eval/images/t_016.png",
+    "gold_answer": "不可退换",
+    "gold_path": [
+      "Product:P006",
+      "Category:C_APPAREL",
+      "Rule:R3",
+      "Window:W_R3"
+    ],
+    "gold_hops": 3,
+    "gold_conditions": {
+      "window_days": 7,
+      "damage_type": "无明显破损"
+    }
+  },
+  {
+    "task_id": "t_017",
+    "query": "耳机充电仓有裂痕，签收 30 天，能退换吗？（订单号 O20261201017）",
+    "image_path": "eval/images/t_017.png",
+    "gold_answer": "需人工",
+    "gold_path": [],
+    "gold_hops": 0,
+    "gold_conditions": {
+      "window_days": null,
+      "damage_type": "裂痕"
+    }
+  },
+  {
+    "task_id": "t_018",
+    "query": "键盘外包装破损，签收 6 天，能退换吗？（订单号 O20261128018）",
+    "image_path": "eval/images/t_018.png",
+    "gold_answer": "需人工",
+    "gold_path": [],
+    "gold_hops": 0,
+    "gold_conditions": {
+      "window_days": null,
+      "damage_type": "包装破损"
+    }
+  },
+  {
+    "task_id": "t_019",
+    "query": "米袋外包装有污渍，签收 1 天，能退换吗？（订单号 O20261130019）",
+    "image_path": "eval/images/t_019.png",
+    "gold_answer": "需人工",
+    "gold_path": [],
+    "gold_hops": 0,
+    "gold_conditions": {
+      "window_days": null,
+      "damage_type": "污渍"
+    }
+  },
+  {
+    "task_id": "t_020",
+    "query": "车厘子盒子压破了，果品有破损，签收 2 天，能退换吗？（订单号 O20261129020）",
+    "image_path": "eval/images/t_020.png",
+    "gold_answer": "需人工",
+    "gold_path": [],
+    "gold_hops": 0,
+    "gold_conditions": {
+      "window_days": null,
+      "damage_type": "包装破损"
+    }
+  }
+]

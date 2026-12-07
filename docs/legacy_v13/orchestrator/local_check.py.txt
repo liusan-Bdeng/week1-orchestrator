@@ -1,0 +1,47 @@
+"""One-command Windows/local C v1.3 verification; never contacts Neo4j or paid API."""
+import argparse, json, os, subprocess, sys
+from pathlib import Path
+from .state import AgentState
+from .tools.factory import ROOT
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--out',default='logs/v13_local');p.add_argument('--offline-diagnostic',action='store_true',help='显式无 LangGraph 沙箱诊断；不是本机真实 LangGraph 验收');a=p.parse_args(argv)
+    out=(ROOT/Path(a.out)).resolve();out.mkdir(parents=True,exist_ok=True)
+    if not a.offline_diagnostic:
+        try: import langgraph.graph
+        except ImportError:
+            print('缺少 LangGraph：请先在项目根目录安装 requirements.txt；不会自动降级。'); return 2
+    results=[]
+    env={**os.environ,'PYTHONUTF8':'1'}
+    env.pop('RUN_LIVE_NEO4J',None)
+    def step(name,args,accept=(0,)):
+        print(f'\n=== {name} ===',flush=True)
+        r=subprocess.run([sys.executable,*map(str,args)],cwd=ROOT,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,encoding='utf-8',errors='replace')
+        (out/(name+'.txt')).write_text(r.stdout,encoding='utf-8');print(r.stdout,flush=True)
+        results.append({'step':name,'exit_code':r.returncode,'status':'PASS' if r.returncode==0 else ('BLOCKED_INPUTS' if r.returncode in accept else 'FAIL')})
+        return r.returncode in accept
+    doc=[line.split('|')[1].strip().strip(chr(96)) for line in (ROOT/'docs/state_schema.md').read_text(encoding='utf-8').splitlines() if line.startswith('| '+chr(96))]
+    code=list(AgentState.__annotations__); ok=(doc==code and len(code)==16 and AgentState.__required_keys__=={'task_id','query','intent'})
+    (out/'state_check.json').write_text(json.dumps({'doc':doc,'code':code,'required':sorted(AgentState.__required_keys__),'pass':ok},ensure_ascii=False,indent=2),encoding='utf-8');print('State fields:',len(doc),len(code),'PASS' if ok else 'FAIL');results.append({'step':'state','status':'PASS' if ok else 'FAIL'})
+    if not ok: return 1
+    checks=[('pytest',['-m','pytest','orchestrator/tests','-o','addopts=','-q','-rs']),
+            ('a_seed',['-X','utf8','graph/week2/seed/check_seed.py']),
+            ('a_path_probe',['-m','orchestrator.a_path_probe','--out',out/'a_path_probe.json']),
+            ('d_schema',['-m','eval.validate','--file','eval/tasks.json','--skip-images']),
+            ('b_fallback',['-m','vision.fallback_demo','--out',out/'b_fallback'])]
+    for name,args in checks:
+        if not step(name,args):
+            (out/'local_status.json').write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8');return 1
+    for mode,flags in [('strict',[]),('demo',['--a-demo-policy'])]:
+        dest=out/mode
+        args=['-m','orchestrator.week2_debug','--out',dest,*flags]
+        if a.offline_diagnostic: args.append('--offline-diagnostic')
+        if not step(mode+'_20_runs',args): return 1
+        if not step(mode+'_trace',['-m','orchestrator.check_trace','--trace',dest/'trace_sample.jsonl','--summary',dest/'run_summary.json','--structure-only']): return 1
+        if not step(mode+'_replay',['-m','orchestrator.replay','--trace',dest/'trace_sample.jsonl','--out',dest/'replay_checked.json']): return 1
+    if not step('formal_preflight',['-m','orchestrator.preflight','--cache','vision/cache/labels.demo.json','--as-of','2026-11-28','--out',out/'formal_preflight.json'],accept=(0,2)): return 1
+    report={'scope':'C diagnostic only; not formal evaluation; no paid calls','engine':'offline-diagnostic' if a.offline_diagnostic else 'LangGraph','python':sys.version,'steps':results,'formal_ready':results[-1]['exit_code']==0}
+    (out/'local_status.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8');print('LOCAL DIAGNOSTIC PASS; formal_ready=',report['formal_ready'],'; results:',out);return 0
+if __name__=='__main__':raise SystemExit(main())

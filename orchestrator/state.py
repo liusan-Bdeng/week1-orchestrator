@@ -1,4 +1,4 @@
-"""C-2: frozen 15-field business State; no trace or run metadata in State."""
+"""C-2: v1.1 16-field business State; no trace or run metadata in State."""
 from typing import Literal
 from typing_extensions import TypedDict, Required
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +16,12 @@ class TaskInput(BaseModel):
     query: str  # preserve original text; route handles blank query
     image_path: str | None = None
 
+class RuleEvidence(TypedDict):
+    standard_id: str
+    damage_type: DamageType
+    is_non_human: bool
+    threshold: str
+
 class AgentState(TypedDict, total=False):
     task_id: Required[str]
     query: Required[str]
@@ -28,6 +34,7 @@ class AgentState(TypedDict, total=False):
     path_rels: list[str]
     hops: Literal[0, 3, 4]
     rule_ids: list[str]
+    rule_evidence: RuleEvidence | None
     order_info: dict | None
     decision: Decision | None
     reason: str | None
@@ -40,4 +47,4 @@ def initial_state(task_id: str, query: str, image_path: str | None = None) -> di
     task = TaskInput(task_id=task_id, query=query, image_path=image_path)
     return {**task.model_dump(), 'image_result': None, 'category_id': None,
             'product_id': None, 'path_nodes': [], 'path_rels': [], 'hops': 0,
-            'rule_ids': [], 'order_info': None, 'decision': None, 'reason': None, 'error': None}
+            'rule_ids': [], 'rule_evidence': None, 'order_info': None, 'decision': None, 'reason': None, 'error': None}

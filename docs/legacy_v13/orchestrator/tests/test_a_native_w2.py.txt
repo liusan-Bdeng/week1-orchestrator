@@ -1,0 +1,84 @@
+"""A's submitted implementation is executed against a deterministic test session.
+No Neo4j or paid B API is contacted by these tests.
+"""
+import hashlib, json
+from dataclasses import replace
+import pytest
+from common.error_codes import E02
+from orchestrator.errors import ToolFailure
+from orchestrator.tools.a_native import NativeWeek2SeedTool, CsvSession, native_retrieve, a
+from orchestrator.tools.factory import ROOT, W2_SEED, FIXTURES, a_seed_tools
+from orchestrator.state import initial_state
+from orchestrator.graph import offline_invoke
+from orchestrator.replay import read_runs, replay_once
+from orchestrator.preflight import inspect_inputs
+
+
+def test_a_original_sources_unchanged():
+    source=json.loads((ROOT/'docs/source_manifest_v13.json').read_text(encoding='utf-8'))['A_actual_graph']
+    assert len(source)>=20
+    for name, expected in source.items():
+        assert hashlib.sha256((ROOT/name).read_bytes()).hexdigest()==expected, name
+
+@pytest.mark.parametrize('pid,label,days,hops,standard,queries',[
+ ('P001','裂痕',7,4,'S_R1_crack',['q_rule_1.cypher','q_window.cypher','q_rule_2.cypher','q_evidence.cypher']),
+ ('P001','裂痕',8,3,None,['q_rule_1.cypher','q_window.cypher']),
+ ('P001','裂痕',None,4,'S_R1_crack',['q_rule_1.cypher','q_window.cypher','q_rule_3.cypher','q_evidence.cypher']),
+ ('P002','包装破损',7,4,'S_R1_pkg',['q_rule_1.cypher','q_window.cypher','q_rule_2.cypher','q_evidence.cypher']),
+ ('P003','裂痕',15,3,None,['q_rule_1.cypher','q_window.cypher','q_rule_2.cypher']),
+ ('P005','缺件',3,4,'S_R3_missing',['q_rule_1.cypher','q_window.cypher','q_rule_2.cypher','q_evidence.cypher']),
+ ('P007','裂痕',3,0,None,['q_rule_1.cypher']),
+ ('P001',None,3,3,None,['q_rule_1.cypher','q_window.cypher']),
+])
+def test_native_branch(pid,label,days,hops,standard,queries):
+    graph=NativeWeek2SeedTool(W2_SEED); r=graph(product_id=pid,damage_type=label,signed_days=days)
+    assert r.meta['source']=='a-seed-native-simulated' and r.meta['adapter']=='graph.week2.retrieval.retrieve'
+    assert r.path['hops']==hops and (r.path['rule_evidence'] or {}).get('standard_id')==standard
+    assert [x['template'] for x in r.meta['executed']]==queries
+    assert r.meta['a_error']==(E02 if hops==0 else None)
+    assert r.path==graph(product_id=pid,damage_type=label,signed_days=days).path
+
+
+def test_a_native_multi_label_priority():
+    r=a.retrieve(product_id='P001',damage_types=['污渍','缺件'],signed_days=7,session=CsvSession(NativeWeek2SeedTool(W2_SEED)))
+    assert r['rule_evidence']['damage_type']=='缺件'
+
+
+def test_driver_error_is_not_no_rule():
+    class Broken:
+        def run(self,*a,**k): raise RuntimeError('simulated connection failure')
+    with pytest.raises(ToolFailure): native_retrieve(Broken(),product_id='P007',damage_type='裂痕',signed_days=3,source='test')
+
+@pytest.mark.parametrize('oid,img,strict,demo,hops',[
+ ('O20261125001','crack','需人工','可退换',4),
+ ('O20261128005','crack','需人工','不可退换',3),
+ ('O20261125002','crack','需人工','需人工',3),
+ ('O20261125003','stain','需人工','不可退换',4),
+ ('O20261128004','crack','需人工','可退换',4),
+])
+def test_native_policy_and_replay(oid,img,strict,demo,hops,tmp_path):
+    for policy,wanted in ((False,strict),(True,demo)):
+        tools=a_seed_tools(as_of='2026-11-28',seed_dir=W2_SEED,a_demo_policy=policy)
+        data=initial_state('native-test',f'订单号 {oid}，申请退换',str(FIXTURES/'images'/f'{img}.png'))
+        path=tmp_path/f'{policy}.jsonl'; run=offline_invoke(data,tools,path,with_trace=True)
+        assert run.state['error'] is None and run.state['decision']==wanted and run.state['hops']==hops
+        assert run.trace[2]['tool_calls'][-1]['meta']['adapter']=='graph.week2.retrieval.retrieve'
+        rows=next(iter(read_runs(path).values()));assert replay_once(rows)[0]==replay_once(rows)[0]
+
+
+def test_current_formal_order_conflict():
+    r=inspect_inputs(ROOT/'eval/tasks.json',W2_SEED/'orders.csv',ROOT/'vision/cache/labels.demo.json',as_of='2026-11-28')
+    assert r['order_matches']==1 and r['order_conflicts']==['t_006'] and not r['ready']
+    row=next(x for x in r['rows'] if x['task_id']=='t_006')
+    assert row['order_signed_days']==1 and row['query_signed_days']==7
+
+
+def test_window_first_independent_of_label_demo(tmp_path):
+    t=a_seed_tools(as_of='2026-11-28',seed_dir=W2_SEED,a_window_first=True)
+    def run(oid):
+        return offline_invoke(initial_state('window-only',f'订单号 {oid}，申请退换',str(FIXTURES/'images/crack.png')),t,tmp_path/'trace.jsonl',with_trace=True)
+    assert run('O20261125001').state['decision']=='需人工'
+    assert run('O20261128005').state['decision']=='不可退换'
+    for rows in read_runs(tmp_path/'trace.jsonl').values():
+        assert rows[0]['a_window_first'] is True and rows[0]['a_demo_policy'] is False
+        assert replay_once(rows)[0]==replay_once(rows)[0]

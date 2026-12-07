@@ -1,0 +1,83 @@
+"""Verify a running local API with a packaged B diagnostic image."""
+import argparse
+import base64
+import json
+from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from orchestrator.state import NODE_ORDER
+
+
+def body(url, *, request=None, status=200):
+    try:
+        reply = urlopen(request or url, timeout=15)
+    except HTTPError as exc:
+        reply = exc
+    with reply:
+        content = reply.read()
+        if reply.status != status:
+            raise RuntimeError(f'{url} 返回 HTTP {reply.status}，应为 {status}：{content.decode(errors="replace")}')
+    return content
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--url', default='http://127.0.0.1:8000')
+    parser.add_argument('--out', type=Path)
+    args = parser.parse_args()
+    url = args.url.rstrip('/')
+    health = json.loads(body(f'{url}/health'))
+    require(set(health) == {'status', 'neo4j', 'version', 'ts'}, '健康检查字段不完整')
+    require(health['status'] == 'ok' and health['neo4j'] == 'connected', 'Neo4j 未连接')
+    require(datetime.fromisoformat(health['ts']).utcoffset() == timedelta(hours=8), '健康时间戳须为 +08:00')
+    version = json.loads(body(f'{url}/version'))
+    require(health['version'] == version['version'], '版本接口与健康接口不一致')
+    body(f'{url}/docs')
+
+    image = Path(__file__).resolve().parents[1] / 'vision/testset/v_001.jpg'
+    payload = {
+        'task_id': 'local-week2-smoke',
+        'query': '订单号 O20261125001，手机屏幕有裂痕，能退换吗？',
+        'image_name': image.name,
+        'image_base64': base64.b64encode(image.read_bytes()).decode('ascii'),
+    }
+    endpoint = f'{url}/chat'
+    data = json.dumps(payload, ensure_ascii=False).encode()
+    headers = {'Content-Type': 'application/json'}
+    result = json.loads(body(endpoint, request=Request(endpoint, data=data, headers=headers)))
+    require(result['model'] == 'mock-deterministic-1.0', '自测应使用 B 的离线识别')
+    require(result['decision'] == '需人工' and result['error'] is None, '自测裁决不符合严格策略')
+    require(result['rule_ids'] == ['R1'] and result['hops'] == 4, '未取得预期规则路径')
+    require(result['rule_evidence']['standard_id'] == 'S_R1_crack', '未取得裂痕标准')
+    trace = result['trace']
+    require([row['node'] for row in trace] == list(NODE_ORDER), '五节点轨迹不完整')
+    require(all(row['tool_mode'] == 'demo-neo4j' for row in trace), '自测轨迹模式不一致')
+    graph = [call for call in trace[2]['tool_calls'] if call.get('tool') == 'retrieve_policy']
+    require(len(graph) == 1 and graph[0]['meta']['source'] == 'neo4j-a3' and graph[0]['meta'].get('adapter')=='graph.week2.retrieval.retrieve' and graph[0]['meta'].get('query_failed') is False, '未查本机 Neo4j')
+
+    formal = Request(endpoint, data=data, headers={**headers, 'X-Eval-Mode': 'real-cache'})
+    blocked = json.loads(body(endpoint, request=formal, status=503))
+    require(blocked['code'] == 'formal_mode_unavailable', '演示接口需要拒绝正式批跑请求')
+
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        (args.out / 'trace.jsonl').write_text(
+            ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in trace), encoding='utf-8'
+        )
+    print(json.dumps({
+        'health': health, 'version': version['version'], 'docs': 200,
+        'chat': result['decision'], 'model': result['model'], 'rules': result['rule_ids'],
+        'hops': result['hops'], 'trace_rows': len(trace), 'formal_request_in_demo': 503,
+    }, ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

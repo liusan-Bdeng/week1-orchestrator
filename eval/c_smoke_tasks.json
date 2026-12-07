@@ -1,0 +1,158 @@
+[
+  {
+    "task_id": "c_smoke_001",
+    "query": "订单号 O20261125001，商品编号 P001，申请退换",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "可退换",
+    "gold_path": "Product:P001 -[BelongsTo]-> Category:C_MOBILE -[AppliesTo]-> Rule:R1 -[HasWindow]-> Window:W_R1 -[HasStandard]-> Standard:S_R1_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R1",
+      "damage_type": "裂痕",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_002",
+    "query": "订单 O20261125001，图片显示商品问题，能退吗？",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "可退换",
+    "gold_path": "Product:P001 -[BelongsTo]-> Category:C_MOBILE -[AppliesTo]-> Rule:R1 -[HasWindow]-> Window:W_R1 -[HasStandard]-> Standard:S_R1_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R1",
+      "damage_type": "裂痕",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_003",
+    "query": "订单号 O20261125001，商品编号 P001，申请退换",
+    "image_path": "../orchestrator/fixtures/images/missing.png",
+    "gold_answer": "可退换",
+    "gold_path": "Product:P001 -[BelongsTo]-> Category:C_MOBILE -[AppliesTo]-> Rule:R1 -[HasWindow]-> Window:W_R1 -[HasStandard]-> Standard:S_R1_missing",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R1",
+      "damage_type": "缺件",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_004",
+    "query": "订单 O20261125001，图片显示商品问题，能退吗？",
+    "image_path": "../orchestrator/fixtures/images/missing.png",
+    "gold_answer": "可退换",
+    "gold_path": "Product:P001 -[BelongsTo]-> Category:C_MOBILE -[AppliesTo]-> Rule:R1 -[HasWindow]-> Window:W_R1 -[HasStandard]-> Standard:S_R1_missing",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R1",
+      "damage_type": "缺件",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_005",
+    "query": "订单号 O20261125002，商品编号 P005，申请退换",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "需人工",
+    "gold_path": "Product:P005 -[BelongsTo]-> Category:C_APPLIANCE -[AppliesTo]-> Rule:R2 -[HasWindow]-> Window:W_R2 -[HasStandard]-> Standard:S_R2_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R2",
+      "damage_type": "裂痕",
+      "window_days": 15
+    }
+  },
+  {
+    "task_id": "c_smoke_006",
+    "query": "订单 O20261125002，图片显示商品问题，能退吗？",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "需人工",
+    "gold_path": "Product:P005 -[BelongsTo]-> Category:C_APPLIANCE -[AppliesTo]-> Rule:R2 -[HasWindow]-> Window:W_R2 -[HasStandard]-> Standard:S_R2_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R2",
+      "damage_type": "裂痕",
+      "window_days": 15
+    }
+  },
+  {
+    "task_id": "c_smoke_007",
+    "query": "商品编号 P005，订单号 O20261125002，申请换货",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "需人工",
+    "gold_path": "Product:P005 -[BelongsTo]-> Category:C_APPLIANCE -[AppliesTo]-> Rule:R2 -[HasWindow]-> Window:W_R2 -[HasStandard]-> Standard:S_R2_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R2",
+      "damage_type": "裂痕",
+      "window_days": 15
+    }
+  },
+  {
+    "task_id": "c_smoke_008",
+    "query": "订单号 O20261125002，请问能不能退货？",
+    "image_path": "../orchestrator/fixtures/images/crack.png",
+    "gold_answer": "需人工",
+    "gold_path": "Product:P005 -[BelongsTo]-> Category:C_APPLIANCE -[AppliesTo]-> Rule:R2 -[HasWindow]-> Window:W_R2 -[HasStandard]-> Standard:S_R2_crack",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R2",
+      "damage_type": "裂痕",
+      "window_days": 15
+    }
+  },
+  {
+    "task_id": "c_smoke_009",
+    "query": "订单号 O20261125003，商品编号 P007，申请退换",
+    "image_path": "../orchestrator/fixtures/images/stain.png",
+    "gold_answer": "不可退换",
+    "gold_path": "Product:P007 -[BelongsTo]-> Category:C_CLOTHING -[AppliesTo]-> Rule:R3 -[HasWindow]-> Window:W_R3 -[HasStandard]-> Standard:S_R3_stain",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R3",
+      "damage_type": "污渍",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_010",
+    "query": "订单 O20261125003，图片显示商品问题，能退吗？",
+    "image_path": "../orchestrator/fixtures/images/stain.png",
+    "gold_answer": "不可退换",
+    "gold_path": "Product:P007 -[BelongsTo]-> Category:C_CLOTHING -[AppliesTo]-> Rule:R3 -[HasWindow]-> Window:W_R3 -[HasStandard]-> Standard:S_R3_stain",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R3",
+      "damage_type": "污渍",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_011",
+    "query": "商品编号 P007，订单号 O20261125003，申请换货",
+    "image_path": "../orchestrator/fixtures/images/stain.png",
+    "gold_answer": "不可退换",
+    "gold_path": "Product:P007 -[BelongsTo]-> Category:C_CLOTHING -[AppliesTo]-> Rule:R3 -[HasWindow]-> Window:W_R3 -[HasStandard]-> Standard:S_R3_stain",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R3",
+      "damage_type": "污渍",
+      "window_days": 7
+    }
+  },
+  {
+    "task_id": "c_smoke_012",
+    "query": "订单号 O20261125003，请问能不能退货？",
+    "image_path": "../orchestrator/fixtures/images/stain.png",
+    "gold_answer": "不可退换",
+    "gold_path": "Product:P007 -[BelongsTo]-> Category:C_CLOTHING -[AppliesTo]-> Rule:R3 -[HasWindow]-> Window:W_R3 -[HasStandard]-> Standard:S_R3_stain",
+    "gold_hops": 4,
+    "gold_conditions": {
+      "rule_id": "R3",
+      "damage_type": "污渍",
+      "window_days": 7
+    }
+  }
+]

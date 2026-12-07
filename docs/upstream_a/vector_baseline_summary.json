@@ -1,0 +1,14 @@
+{
+  "index_version": "a2-4/1.0",
+  "embedder": "char-ngram-tfidf",
+  "top_k": 5,
+  "task_total": 20,
+  "task_with_rule": 16,
+  "task_e02": 4,
+  "hit_at_1": 9,
+  "hit_at_5": 12,
+  "hit_at_1_rate": 0.5625,
+  "hit_at_5_rate": 0.75,
+  "mrr": 0.6187,
+  "note": "仅统计 gold_path 含 Rule 的样本；E02 样本 gold_path=[]，只单列不计入命中率。"
+}

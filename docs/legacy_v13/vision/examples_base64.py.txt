@@ -1,0 +1,145 @@
+# -*- coding: utf-8 -*-
+"""B2-2 base64 图片入参支持：用例脚本 + 可复用调用示例。
+
+对应《第二周分工与交付清单》B2-2：
+    * ``recognize`` 支持 base64 字符串直接识别，与图片路径入参二选一；
+    * base64 解码失败按 E01 降级，不进模型；
+    * 不改动原有七字段结构；
+    * 给出调用示例，供 E 的 ``/chat`` 传图入口与 C 节点直接复用。
+
+本脚本依次演示：
+    1. 路径入参（基准结果）；
+    2. 纯 base64 字符串入参（去掉 Data URL 前缀）；
+    3. Data URL（``data:image/<fmt>;base64,<payload>``）入参；
+    4. 非法 base64 -> E01 降级，且不进入模型调用；
+    并校验三种正常入参输出同一图片、damage_types 一致、七字段齐全。
+
+用法：
+    python vision/examples_base64.py
+    python vision/examples_base64.py --help
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import damage_detector as dd  # noqa: E402
+
+SAMPLE = HERE / "samples" / "sample_crack.jpg"
+REQUIRED_FIELDS = dd.RESULT_FIELDS if hasattr(dd, "RESULT_FIELDS") else \
+    ("image_id", "damage_types", "severity", "confidence", "bbox", "model", "raw_json", "error")
+
+
+def _check_schema(result: Dict[str, Any], scene: str) -> None:
+    missing = [f for f in REQUIRED_FIELDS if f not in result]
+    assert not missing, f"[{scene}] 缺少字段：{missing}"
+    assert result.get("error") in (None, dd.ERR_IMAGE_UNREADABLE, dd.ERR_MODEL_FAILED), \
+        f"[{scene}] error 非法：{result.get('error')}"
+    for t in result.get("damage_types", []):
+        assert t in dd.DAMAGE_ENUMS or t == dd.NEED_MANUAL, f"[{scene}] 非枚举标签：{t}"
+
+
+def _show(title: str, result: Dict[str, Any]) -> None:
+    print("-" * 72)
+    print(title)
+    print(json.dumps({
+        "image_id": result["image_id"], "damage_types": result["damage_types"],
+        "severity": result["severity"], "confidence": result["confidence"],
+        "model": result["model"], "error": result["error"],
+        "bbox_len": len(result["bbox"]),
+    }, ensure_ascii=False, indent=2))
+
+
+def run(provider: Optional[str]) -> int:
+    if not SAMPLE.is_file():
+        print(f"【错误】样图不存在：{SAMPLE}")
+        return 2
+
+    raw = SAMPLE.read_bytes()
+    pure_b64 = base64.b64encode(raw).decode("ascii")
+    data_url = f"data:image/jpeg;base64,{pure_b64}"
+
+    # 1. 路径入参（基准）
+    r_path = dd.recognize(image_path=str(SAMPLE), provider=provider, image_id="ex_path")
+    _check_schema(r_path, "path")
+    _show("① 路径入参 recognize(image_path=...)", r_path)
+
+    # 2. 纯 base64 入参
+    r_b64 = dd.recognize(image_b64=pure_b64, provider=provider, image_id="ex_b64")
+    _check_schema(r_b64, "pure-base64")
+    _show("② 纯 base64 入参 recognize(image_b64=...)", r_b64)
+
+    # 3. Data URL 入参
+    r_url = dd.recognize(image_b64=data_url, provider=provider, image_id="ex_url")
+    _check_schema(r_url, "data-url")
+    _show("③ Data URL 入参 recognize(image_b64=...)", r_url)
+
+    # 4. 非法 base64 -> E01，解码失败在进模型前收敛
+    r_bad = dd.recognize(image_b64="!!!###not-valid-base64###", provider=provider, image_id="ex_bad")
+    _check_schema(r_bad, "bad-base64")
+    _show("④ 非法 base64 降级（error=E01，不进模型）", r_bad)
+
+    # 通路与结构校验：三种正常入参均成功、七字段齐全、标签合法；
+    # 标签一致性属于真实视觉模型属性——离线 mock 按文件名/manifest 给确定性演示标签，
+    # base64 无文件名时按内容指纹兜底，二者标签可能不同，这不代表识别通路问题。
+    for name, r in (("path", r_path), ("pure-base64", r_b64), ("data-url", r_url)):
+        assert r["error"] is None, f"[{name}] 正常入参不应降级：{r['error']}"
+        assert r["image_id"] and r["model"] and isinstance(r["bbox"], list), f"[{name}] 字段结构不完整"
+    assert r_bad["error"] == dd.ERR_IMAGE_UNREADABLE, f"非法 base64 应为 E01，实际 {r_bad['error']}"
+
+    print("=" * 72)
+    print("用例校验通过：路径 / base64 / Data URL 三条入参通路均成功、七字段齐全、标签合法；")
+    print("              非法 base64 收敛 E01 且不进模型。")
+    print("说明：mock 离线后端按文件名/manifest 给演示标签，base64 无文件名时按内容指纹兜底；")
+    print("      同一图片的标签一致性以真实视觉模型识别为准（本用例不校验 mock 标签一致性）。")
+    print()
+    print("可复用调用示例（供 E /chat 传图入口、C 节点直接复制）：")
+    print("""
+        import base64, damage_detector as dd
+
+        # 方式 A：上游已给图片文件路径
+        result = dd.recognize(image_path=image_path, provider="auto", image_id=task_id)
+
+        # 方式 B：上游只给 base64（纯 base64 或 data:image/...;base64,<payload>）
+        result = dd.recognize(image_b64=base64_payload, provider="auto", image_id=task_id)
+
+        # 结果固定七字段 + error；失败 error=E01/E04，damage_types=["需人工"]，不抛异常
+        image_result = result            # 直接写入 state["image_result"]
+        if result["error"]:
+            # C 编排层据此转“需人工”；感知侧不做业务裁决
+            ...
+    """)
+    return 0
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python vision/examples_base64.py",
+        description="B2-2 base64 图片入参用例：路径 / 纯 base64 / Data URL / 非法 base64 降级。",
+    )
+    p.add_argument("--provider", choices=["ark", "mock", "auto"], default=None, help="识别后端")
+    return p
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        return run(args.provider)
+    except AssertionError as exc:
+        print(f"【用例失败】{exc}")
+        return 1
+    except Exception as exc:
+        print(f"【错误】{type(exc).__name__}: {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

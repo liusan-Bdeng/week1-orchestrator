@@ -1,0 +1,118 @@
+{
+  "checks": [
+    {
+      "name": "节点 Product = 10",
+      "ok": true,
+      "detail": "实际 10"
+    },
+    {
+      "name": "节点 Category = 5",
+      "ok": true,
+      "detail": "实际 5"
+    },
+    {
+      "name": "节点 Rule = 3",
+      "ok": true,
+      "detail": "实际 3"
+    },
+    {
+      "name": "节点 Window = 3",
+      "ok": true,
+      "detail": "实际 3"
+    },
+    {
+      "name": "节点 Standard = 7",
+      "ok": true,
+      "detail": "实际 7"
+    },
+    {
+      "name": "节点 Order = 10",
+      "ok": true,
+      "detail": "实际 10"
+    },
+    {
+      "name": "节点合计 = 28 + 10 = 38",
+      "ok": true,
+      "detail": "实际 38"
+    },
+    {
+      "name": "关系合计 = 23 + 10 = 33",
+      "ok": true,
+      "detail": "实际 33"
+    },
+    {
+      "name": "孤立节点 = 0",
+      "ok": true,
+      "detail": "实际 0"
+    },
+    {
+      "name": "3 条规则窗口覆盖 3/3",
+      "ok": true,
+      "detail": "缺窗口 []"
+    },
+    {
+      "name": "3 条规则标准覆盖 3/3",
+      "ok": true,
+      "detail": "缺标准 []"
+    },
+    {
+      "name": "订单 → 商品外键 0 悬空",
+      "ok": true,
+      "detail": "悬空 0"
+    },
+    {
+      "name": "订单 pay_time 全部含时区",
+      "ok": true,
+      "detail": "缺失 0"
+    },
+    {
+      "name": "唯一约束 3/3",
+      "ok": true,
+      "detail": "实际 ['category_id_unique', 'product_id_unique', 'rule_id_unique']"
+    },
+    {
+      "name": "检索索引 2/2",
+      "ok": true,
+      "detail": "实际 ['product_name_idx', 'standard_damage_type_idx']"
+    },
+    {
+      "name": "同一会话连查两次计数一致",
+      "ok": true,
+      "detail": "幂等读"
+    }
+  ],
+  "metrics": {
+    "node_counts": {
+      "Product": 10,
+      "Category": 5,
+      "Rule": 3,
+      "Window": 3,
+      "Standard": 7,
+      "Order": 10
+    },
+    "rel_counts": {
+      "BelongsTo": 10,
+      "AppliesTo": 3,
+      "HasWindow": 3,
+      "HasStandard": 7,
+      "RefersTo": 10
+    },
+    "nodes_total": 38,
+    "rels_total": 33,
+    "orphans": 0,
+    "rules_without_window": [],
+    "rules_without_standard": [],
+    "orders_without_product": 0,
+    "orders_missing_pay_time": 0,
+    "constraints": [
+      "category_id_unique",
+      "product_id_unique",
+      "rule_id_unique"
+    ],
+    "indexes": [
+      "product_name_idx",
+      "standard_damage_type_idx"
+    ]
+  },
+  "all_pass": true
+}

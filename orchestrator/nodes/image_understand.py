@@ -3,6 +3,7 @@
 
 import logging
 import math
+import re
 from pathlib import Path
 
 from PIL import Image
@@ -35,8 +36,13 @@ def failed(code):
     }
 
 
+def valid_model(model):
+    return (isinstance(model, str) and not model.lower().startswith(("ep-", "deployment-"))
+            and re.fullmatch(r"[A-Za-z0-9]+-[A-Za-z0-9][A-Za-z0-9._-]*-v?\d+(?:\.\d+)*", model) is not None)
+
+
 def valid_vision_result(result):
-    """校验视觉模型返回结果是否符合 v1.0 契约。"""
+    """校验视觉模型返回结果是否符合 v1.1 契约。"""
 
     if not isinstance(result, dict):
         return False
@@ -55,6 +61,10 @@ def valid_vision_result(result):
         isinstance(result[k], str)
         for k in ("image_id", "model", "raw_json")
     ):
+        return False
+
+    # §8.4 供应商-模型名-版本；禁止裸模型名或内部部署 ID。
+    if not valid_model(result["model"]):
         return False
 
     # 检查破损标签
@@ -102,9 +112,22 @@ def valid_vision_result(result):
     )
 
 
-def image_understand(state: dict) -> dict:
+def check_image(path):
+    """Local preflight; no model call for invalid images."""
+    try:
+        if not isinstance(path, str) or not path.strip() or not Path(path).is_file():
+            return False
+        with Image.open(path) as img:
+            img.load()
+        return True
+    except (OSError, ValueError, TypeError, Image.DecompressionBombError):
+        return False
+
+
+def image_understand(state: dict, *, tools=None) -> dict:
     """符合 interface_v1.md 的公开节点入口。"""
-    return {**state, **image_understand_with_tools(state)}
+    from ..tools.factory import public_node
+    return public_node(state, image_understand_with_tools, tools, kind="image")
 
 
 def image_understand_with_tools(state: dict, tools=None) -> dict:
@@ -135,30 +158,16 @@ def image_understand_with_tools(state: dict, tools=None) -> dict:
     path = state.get("image_path")
 
     try:
-        if (
-            not isinstance(path, str)
-            or not path.strip()
-            or not Path(path).is_file()
-        ):
+        checker = getattr(tools, "image_check", None) or check_image
+        if not checker(path):
             return failed(E01)
-
-        # 检查图片是否能够正常解码
-        with Image.open(path) as img:
-            img.load()
-
-    except (
-        OSError,
-        ValueError,
-        TypeError,
-        Image.DecompressionBombError
-    ):
+    except Exception:
         return failed(E01)
 
     # 3. 调用视觉识别工具
     try:
         if tools is None:
-            from ..tools.factory import mock_tools
-            tools = mock_tools()
+            raise RuntimeError("缺少显式工具依赖；请使用公开节点入口")
 
         result = tools.recognize(path)
 
@@ -171,11 +180,8 @@ def image_understand_with_tools(state: dict, tools=None) -> dict:
 
             if code in (E01, E04):
                 return {
-                    "image_result": (
-                        result
-                        if valid_vision_result(result)
-                        else None
-                    ),
+                    "image_result": ({k: result[k] for k in VISION_FIELDS}
+                                     if valid_vision_result(result) else None),
                     "error": code
                 }
 
@@ -189,7 +195,7 @@ def image_understand_with_tools(state: dict, tools=None) -> dict:
 
         # 6. 只更新本节点负责的字段
         return {
-            "image_result": result
+            "image_result": {k: result[k] for k in VISION_FIELDS}
         }
 
     except TimeoutError:

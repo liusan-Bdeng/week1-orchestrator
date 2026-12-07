@@ -1,0 +1,199 @@
+# -*- coding: utf-8 -*-
+"""B2-1 感知节点 ``image_understand``：把视觉识别封装为编排层可直接调用的图节点。
+
+对应《第二周分工与交付清单》B2-1：
+    * 以 state 入参、state 出参，**只写** ``image_result``（固定 7 字段 + error）；
+    * ``damage_types`` 严格取自 5 值枚举（裂痕 / 污渍 / 缺件 / 包装破损 / 无明显破损），
+      逐字一致，不出现第 6 类；无法映射的标签按兜底“需人工”处理；
+    * **不改** query / decision / rule_ids 等他人字段：节点只读入参 state、返回仅含
+      ``image_result`` 一个键的新 dict，不修改原 state；
+    * 失败写 ``error=E01 / E04``，不抛异常中断链路（recognize 已收敛，节点再兜底一层）。
+
+State 契约（建议字段，字段名以 C2 ``orchestrator/state.py`` 与接口契约 v1.1 冻结为准）：
+    输入（本节点读取）：
+        task_id       str|None   任务标识，用于图片标识追溯
+        image_path    str|None   图片文件路径（与 image_base64 二选一）
+        image_base64  str|None   base64 图片（纯 base64 或 Data URL；B2-2，供 E /chat 传图复用）
+        use_cache     bool|None  是否优先读 B2-3 标签缓存，默认 True
+    输出（本节点写入，仅此一键）：
+        image_result  dict       与 ``damage_detector.recognize`` 返回完全一致的 7 字段 + error
+
+实现说明：
+    * 本节点不 import LangGraph，纯 Python dict 契约；LangGraph 节点签名与之一致
+      （``node(state) -> partial_state_dict``），C 层 ``add_node("image_understand", image_understand)``
+      可直接接入；需要注入缓存/后端时用 ``make_node(...)`` 工厂返回闭包。
+    * 缓存命中直接返回快照，不实时调模型；未命中再走 recognize（离线 mock 或真实 Ark）。
+
+CLI 自测（验收现场可单节点 invoke）：
+    python orchestrator/nodes/image_understand.py --image vision/samples/sample_crack.jpg
+    python orchestrator/nodes/image_understand.py --image-base64-file vision/samples/b64.txt --task-id t_001
+    python orchestrator/nodes/image_understand.py --help
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+# 定位仓库根与 vision 模块
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+VISION_DIR = ROOT / "vision"
+sys.path.insert(0, str(VISION_DIR))
+
+import damage_detector as dd  # noqa: E402
+from cache import LabelCache, validate_result, DEFAULT_CACHE_PATH  # noqa: E402
+
+# 节点对外契约：输出只允许这一个键；输入字段名与 state.py 冻结表对齐
+NODE_OUTPUT_KEYS = ("image_result",)
+_STATE_INPUT_KEYS = ("task_id", "image_path", "image_base64", "image_b64", "use_cache")
+
+
+def _sanitize_types(result: Dict[str, Any]) -> Dict[str, Any]:
+    """防御性归一：damage_types 只保留 5 枚举或“需人工”，其余归“需人工”，绝不放行第 6 类。"""
+    types = result.get("damage_types") or []
+    clean: list[str] = []
+    for t in types:
+        if t in dd.DAMAGE_ENUMS or t == dd.NEED_MANUAL:
+            if t not in clean:
+                clean.append(t)
+        else:
+            clean = [dd.NEED_MANUAL]
+            break
+    result["damage_types"] = clean or [dd.NEED_MANUAL]
+    return result
+
+
+def _cache_key(state: Dict[str, Any]) -> Optional[str]:
+    """由 state.image_path 取缓存 key（文件名）；只有文件路径能命中 B2-3 缓存。"""
+    image_path = state.get("image_path")
+    if not image_path:
+        return None
+    return Path(str(image_path)).name
+
+
+def image_understand(state: Dict[str, Any], *, cache: Optional[LabelCache] = None,
+                      provider: Optional[str] = None) -> Dict[str, Any]:
+    """感知节点：输入 state 片段，返回 ``{"image_result": ...}``；任何异常不向外抛。
+
+    :param state: 编排层 state（至少可含 task_id / image_path / image_base64 / use_cache）
+    :param cache: B2-3 标签缓存；None 且默认缓存存在时由 CLI/工厂注入，节点内部不强制读盘
+    :param provider: 识别后端 ark / mock / None(auto)；缓存命中时不生效
+    :return: ``{"image_result": <7 字段 + error>}``，返回 dict 不含其他键
+    """
+    state = state or {}
+    task_id = state.get("task_id")
+    image_path = state.get("image_path")
+    image_b64 = state.get("image_base64") or state.get("image_b64")
+    use_cache = state.get("use_cache", True)
+    if use_cache is None:
+        use_cache = True
+
+    result: Optional[Dict[str, Any]] = None
+
+    # 1. 优先读 B2-3 标签缓存（跑批/离线评测只读缓存，不实时调模型）
+    if use_cache and cache is not None and image_path:
+        cached, status = cache.get_result(_cache_key(state) or "")
+        if status == "ok" and cached is not None:
+            result = dict(cached)
+        elif status == "missing":
+            # 评测图缺失：降级为 E01 占位，damage_types=["需人工"]，不实时补调模型
+            result = dd._error_result(
+                task_id or Path(str(image_path)).stem, dd.MODEL_ID_MOCK,
+                "[E01] 评测图缺失：缓存条目标记 missing，未实时调用模型", dd.ERR_IMAGE_UNREADABLE,
+            )
+
+    # 2. 未命中缓存：走识别（路径或 base64 二选一；recognize 内部已收敛 E01/E04）
+    if result is None:
+        try:
+            result = dd.recognize(image_path=image_path, image_b64=image_b64,
+                                  provider=provider, image_id=task_id)
+        except Exception as exc:  # 兜底：节点自身绝不抛 traceback
+            result = dd._error_result(
+                task_id or "image", dd.MODEL_ID_MOCK, f"[E04] 节点兜底异常：{exc}",
+                dd.ERR_MODEL_FAILED,
+            )
+
+    result = _sanitize_types(result)
+    # 节点级 schema 复核；发现结构异常仍收敛为 E04，不把脏结果写进链路
+    problems = validate_result(result)
+    if problems:
+        result = dd._error_result(
+            result.get("image_id") or task_id or "image", dd.MODEL_ID_MOCK,
+            f"[E04] image_result schema 复核未通过：{problems}", dd.ERR_MODEL_FAILED,
+        )
+
+    return {"image_result": result}
+
+
+def make_node(cache: Optional[LabelCache] = None, provider: Optional[str] = None):
+    """节点工厂：注入缓存与后端，返回可直接传给 LangGraph ``add_node`` 的无参闭包。"""
+    def _node(state: Dict[str, Any]) -> Dict[str, Any]:
+        return image_understand(state, cache=cache, provider=provider)
+    return _node
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python orchestrator/nodes/image_understand.py",
+        description="B2-1 image_understand 感知节点单节点 invoke 自测（只写 image_result）。",
+    )
+    p.add_argument("--image", help="图片路径（与 --image-base64 / --image-base64-file 二选一）")
+    p.add_argument("--image-base64", help="base64 图片字符串")
+    p.add_argument("--image-base64-file", help="含 base64 图片的文本文件路径")
+    p.add_argument("--task-id", help="任务标识，写入 image_result.image_id")
+    p.add_argument("--provider", choices=["ark", "mock", "auto"], default=None, help="识别后端")
+    p.add_argument("--no-cache", action="store_true", help="关闭 B2-3 标签缓存，强制走识别后端")
+    p.add_argument("--cache", default=str(DEFAULT_CACHE_PATH), help="标签缓存 JSON 路径")
+    return p
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = _build_parser().parse_args(argv)
+    b64 = args.image_base64
+    if args.image_base64_file:
+        b64 = Path(args.image_base64_file).read_text(encoding="utf-8").strip()
+    if not args.image and not b64:
+        print("【用法提示】请通过 --image 指定图片路径，或 --image-base64 / --image-base64-file 传入 base64：")
+        print("    python orchestrator/nodes/image_understand.py --image vision/samples/sample_crack.jpg")
+        return 2
+
+    cache: Optional[LabelCache] = None
+    if not args.no_cache:
+        cache = LabelCache.load(Path(args.cache))
+
+    state: Dict[str, Any] = {
+        "task_id": args.task_id,
+        "image_path": args.image,
+        "image_base64": b64,
+        "use_cache": not args.no_cache,
+        # 以下为他人字段哨兵：节点不得改写，返回 dict 也不得包含这些键
+        "query": "SENTINEL_QUERY", "decision": "SENTINEL_DECISION", "rule_ids": ["SENTINEL_RULE"],
+    }
+    state_before = json.dumps(state, ensure_ascii=False, sort_keys=True)
+
+    out = image_understand(state, cache=cache, provider=args.provider)
+
+    # 契约校验：输出只允许 image_result；原 state 未被节点修改
+    unexpected = [k for k in out.keys() if k not in NODE_OUTPUT_KEYS]
+    state_after = json.dumps(state, ensure_ascii=False, sort_keys=True)
+    if unexpected:
+        print(f"【失败】节点返回了非 image_result 键：{unexpected}")
+        return 1
+    if state_after != state_before:
+        print("【失败】节点修改了传入的 state（query/decision/rule_ids 等他人字段被改动）")
+        return 1
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    result = out["image_result"]
+    print("-" * 72)
+    print(f"[契约校验通过] 返回仅含 image_result；damage_types={result['damage_types']}；"
+          f"error={result['error']}；model={result['model']}")
+    return 0 if result.get("error") is None else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

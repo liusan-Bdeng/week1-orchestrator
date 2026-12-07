@@ -1,0 +1,65 @@
+<style>
+  .swagger-ui .endpoint-live-response { margin: 12px 0; padding: 12px; border: 1px solid #d7e2ef; border-radius: 5px; background: #f4f8fd; }
+  .swagger-ui .endpoint-live-response header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; color: #26354a; }
+  .swagger-ui .endpoint-live-response output { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .swagger-ui .endpoint-live-response pre { margin: 0; min-height: 36px; padding: 12px; overflow: auto; border-radius: 5px; background: #1e2939; color: #eef5ff; font: 13px/1.5 ui-monospace, monospace; }
+  .swagger-ui .opblock:has([data-path="/health"], [data-path="/version"]) table.responses-table:not(.live-responses-table) .model-example { display: none; }
+</style>
+<template id="endpoint-live-response">
+  <section class="endpoint-live-response" aria-label="实时响应">
+    <header><strong>实时响应</strong><output>请求中</output></header>
+    <pre></pre>
+  </section>
+</template>
+<script>
+  (() => {
+    const swagger = document.getElementById('swagger-ui');
+    const template = document.getElementById('endpoint-live-response');
+    const endpoints = ['/health', '/version'];
+
+    async function poll(path, panel) {
+      if (!panel.isConnected) return;
+
+      const status = panel.querySelector('output');
+      const body = panel.querySelector('pre');
+      const started = performance.now();
+      try {
+        const response = await fetch('.' + path, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+        const raw = await response.text();
+        status.textContent = `HTTP ${response.status} · ${Math.round(performance.now() - started)} ms`;
+        body.textContent = response.headers.get('content-type')?.includes('application/json')
+          ? JSON.stringify(JSON.parse(raw), null, 2)
+          : raw;
+      } catch {
+        status.textContent = '请求失败';
+        body.textContent = '等待下一次刷新';
+      }
+      if (panel.isConnected) window.setTimeout(() => poll(path, panel), 1000);
+    }
+
+    function attachResponses() {
+      for (const path of endpoints) {
+        const operation = swagger.querySelector(`[data-path="${path}"]`)?.closest('.opblock-get');
+        const panel = operation?.querySelector('.endpoint-live-response');
+        if (!operation?.classList.contains('is-open')) {
+          panel?.remove();
+          continue;
+        }
+        const responseHeading = operation.querySelector('.responses-wrapper > .opblock-section-header');
+        if (!responseHeading || panel) continue;
+
+        const live = template.content.firstElementChild.cloneNode(true);
+        responseHeading.after(live);
+        poll(path, live);
+      }
+    }
+
+    new MutationObserver(attachResponses).observe(swagger, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    attachResponses();
+  })();
+</script>

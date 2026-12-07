@@ -11,7 +11,7 @@ from orchestrator.state import NODE_ORDER
 
 REQUIRED={'task_id','run_id','node','seq','ts_in_ms','ts','duration_ms','input_digest','output_digest','status'}
 
-def check(trace_path,summary_path):
+def check(trace_path,summary_path, *, structure_only=False):
     runs=defaultdict(list)
     for line in Path(trace_path).read_text(encoding='utf-8').splitlines():
         row=json.loads(line); assert REQUIRED <= row.keys()
@@ -36,8 +36,10 @@ def check(trace_path,summary_path):
     if failures:
         print('耗时检查 FAIL: '+str(len(failures))+' runs; 保留真实测量，需真实调用复测')
     else: print('耗时检查 PASS (<20%)')
-    return not failures
+    if structure_only:
+        print("W2 结构验收模式：耗时仍按原值报告；离线重放需另行检查。")
+    return structure_only or not failures
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--trace',default='logs/trace_sample.jsonl');p.add_argument('--summary',default='logs/run_summary.json');a=p.parse_args()
-    raise SystemExit(0 if check(a.trace,a.summary) else 1)
+    p=argparse.ArgumentParser();p.add_argument('--trace',default='logs/trace_sample.jsonl');p.add_argument('--summary',default='logs/run_summary.json');p.add_argument('--structure-only',action='store_true',help='仅 C2-4 结构判定；仍报告原始耗时，不能作为 W1 耗时 PASS');a=p.parse_args()
+    raise SystemExit(0 if check(a.trace,a.summary,structure_only=a.structure_only) else 1)

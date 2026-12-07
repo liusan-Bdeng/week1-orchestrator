@@ -1,0 +1,144 @@
+{
+  "P_MOCK_01": [
+    {
+      "path_nodes": [
+        {
+          "label": "Product",
+          "properties": {
+            "product_id": "P_MOCK_01"
+          }
+        },
+        {
+          "label": "Category",
+          "properties": {
+            "category_id": "C_MOCK_01"
+          }
+        },
+        {
+          "label": "Rule",
+          "properties": {
+            "rule_id": "R_MOCK_CRACK",
+            "decision": "可退换",
+            "priority": 1,
+            "outside_window_decision": "不可退换",
+            "unmatched_decision": "需人工"
+          }
+        },
+        {
+          "label": "Window",
+          "properties": {
+            "rule_id": "R_MOCK_CRACK",
+            "days": 7,
+            "start_from": "签收"
+          }
+        },
+        {
+          "label": "Standard",
+          "properties": {
+            "rule_id": "R_MOCK_CRACK",
+            "damage_type": "裂痕",
+            "is_non_human": true,
+            "threshold": "严重度≥1",
+            "standard_id": "R_MOCK_CRACK:Standard"
+          }
+        }
+      ],
+      "path_rels": [
+        {
+          "source": "P_MOCK_01",
+          "type": "属于",
+          "target": "C_MOCK_01"
+        },
+        {
+          "source": "C_MOCK_01",
+          "type": "适用",
+          "target": "R_MOCK_CRACK"
+        },
+        {
+          "source": "R_MOCK_CRACK",
+          "type": "包含",
+          "target": "R_MOCK_CRACK:Window"
+        },
+        {
+          "source": "R_MOCK_CRACK",
+          "type": "包含",
+          "target": "R_MOCK_CRACK:Standard"
+        }
+      ],
+      "hops": 4,
+      "rule_ids": [
+        "R_MOCK_CRACK"
+      ]
+    },
+    {
+      "path_nodes": [
+        {
+          "label": "Product",
+          "properties": {
+            "product_id": "P_MOCK_01"
+          }
+        },
+        {
+          "label": "Category",
+          "properties": {
+            "category_id": "C_MOCK_01"
+          }
+        },
+        {
+          "label": "Rule",
+          "properties": {
+            "rule_id": "R_MOCK_STAIN",
+            "decision": "可退换",
+            "priority": 1,
+            "outside_window_decision": "不可退换",
+            "unmatched_decision": "需人工"
+          }
+        },
+        {
+          "label": "Window",
+          "properties": {
+            "rule_id": "R_MOCK_STAIN",
+            "days": 3,
+            "start_from": "签收"
+          }
+        },
+        {
+          "label": "Standard",
+          "properties": {
+            "rule_id": "R_MOCK_STAIN",
+            "damage_type": "污渍",
+            "is_non_human": true,
+            "threshold": "严重度≥1",
+            "standard_id": "R_MOCK_STAIN:Standard"
+          }
+        }
+      ],
+      "path_rels": [
+        {
+          "source": "P_MOCK_01",
+          "type": "属于",
+          "target": "C_MOCK_01"
+        },
+        {
+          "source": "C_MOCK_01",
+          "type": "适用",
+          "target": "R_MOCK_STAIN"
+        },
+        {
+          "source": "R_MOCK_STAIN",
+          "type": "包含",
+          "target": "R_MOCK_STAIN:Window"
+        },
+        {
+          "source": "R_MOCK_STAIN",
+          "type": "包含",
+          "target": "R_MOCK_STAIN:Standard"
+        }
+      ],
+      "hops": 4,
+      "rule_ids": [
+        "R_MOCK_STAIN"
+      ]
+    }
+  ]
+}

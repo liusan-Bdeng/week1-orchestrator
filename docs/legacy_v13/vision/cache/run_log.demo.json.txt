@@ -1,0 +1,284 @@
+{
+  "run_at": "2026-12-05T13:31:11+08:00",
+  "cache_file": "/home/user/Doubao/chats/38457088699408898/multimodal_aftersale_graphrag/vision/cache/labels.json",
+  "total": 20,
+  "ok": 20,
+  "missing": 0,
+  "model_called": false,
+  "all_from_cache": true,
+  "error_dist": {
+    "None": 20
+  },
+  "main_label_dist": {
+    "裂痕": 4,
+    "污渍": 4,
+    "缺件": 4,
+    "包装破损": 4,
+    "无明显破损": 4
+  },
+  "source_dist": {
+    "mock-demo": 20
+  },
+  "rows": [
+    {
+      "file": "t_001.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "裂痕"
+      ],
+      "severity": 2,
+      "confidence": 0.94,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_002.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "裂痕"
+      ],
+      "severity": 2,
+      "confidence": 0.91,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_003.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "裂痕"
+      ],
+      "severity": 2,
+      "confidence": 0.9,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_004.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "裂痕"
+      ],
+      "severity": 2,
+      "confidence": 0.93,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_005.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "污渍"
+      ],
+      "severity": 1,
+      "confidence": 0.89,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_006.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "污渍"
+      ],
+      "severity": 1,
+      "confidence": 0.95,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_007.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "污渍"
+      ],
+      "severity": 1,
+      "confidence": 0.92,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_008.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "污渍"
+      ],
+      "severity": 1,
+      "confidence": 0.88,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_009.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "缺件"
+      ],
+      "severity": 3,
+      "confidence": 0.93,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_010.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "缺件"
+      ],
+      "severity": 3,
+      "confidence": 0.9,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_011.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "缺件"
+      ],
+      "severity": 3,
+      "confidence": 0.87,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_012.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "缺件"
+      ],
+      "severity": 3,
+      "confidence": 0.85,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_013.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "包装破损"
+      ],
+      "severity": 3,
+      "confidence": 0.96,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_014.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "包装破损"
+      ],
+      "severity": 3,
+      "confidence": 0.92,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_015.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "包装破损"
+      ],
+      "severity": 3,
+      "confidence": 0.9,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_016.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "包装破损"
+      ],
+      "severity": 3,
+      "confidence": 0.91,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_017.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "无明显破损"
+      ],
+      "severity": 1,
+      "confidence": 0.97,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_018.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "无明显破损"
+      ],
+      "severity": 1,
+      "confidence": 0.96,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_019.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "无明显破损"
+      ],
+      "severity": 1,
+      "confidence": 0.95,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    },
+    {
+      "file": "t_020.jpg",
+      "status": "ok",
+      "source": "mock-demo",
+      "damage_types": [
+        "无明显破损"
+      ],
+      "severity": 1,
+      "confidence": 0.94,
+      "model": "mock-deterministic-1.0",
+      "error": null,
+      "from_cache": true
+    }
+  ]
+}

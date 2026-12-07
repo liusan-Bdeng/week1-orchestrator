@@ -1,6 +1,9 @@
-# 接口契约文档 v1.0
+# 接口契约文档 v1.1
 
-> **版本**：v1.0　|　**日期**：2026-11-29　|　**拟稿人**：何普欣（D+F）　|　**状态**：冻结
+> **版本**：v1.1　|　**初版**：v1.0（2026-11-28）　|　**本次修订**：2026-12-04　|　**维护人**：何普欣（D）
+> **状态**：v1.1 定稿。原 §8 三项待会签（`intent` / `order_info` / `model`）已并入正文；v1.1 新增可选字段 `rule_evidence`（第 16 字段）。待五方签字后生效。
+> **v1.0 → v1.1 性质**：加功能、原 15 字段一个不改，下游代码不改也能跑（新增字段缺省 `null`）。
+>
 > 本文是各模块之间**唯一**的接口依据。字段名、类型、枚举值以本文为准，代码与本文不一致的，改代码。
 
 ---
@@ -34,7 +37,7 @@
 
 ---
 
-## 3. state 字段定义表（C-2 契约，15 字段）
+## 3. state 字段定义表（C-2 契约，16 字段；v1.1 新增 `rule_evidence`）
 
 | 字段名 | 类型 | 必填 | 默认值 | 写入方 | 说明 |
 |---|---|---|---|---|---|
@@ -42,14 +45,15 @@
 | `query` | string | 是 | 无 | C | 用户原始诉求文本，**不改写、不截断** |
 | `image_path` | string \| null | 否 | null | C | 图片绝对或相对路径 |
 | `image_result` | object \| null | 否 | null | B | 见 §4.6，7 字段结构 |
-| `intent` | string | 是 | 无 | C | 意图标签，枚举见 §8 待确认项 |
-| `category_id` | string \| null | 否 | null | A | 品类 ID，如 `C01` |
+| `intent` | string | 是 | 无 | C | 意图标签，三值枚举见 §8.3 |
+| `category_id` | string \| null | 否 | null | A | 品类 ID，如 `C_MOBILE` |
 | `product_id` | string \| null | 否 | null | A | 商品 ID，如 `P001` |
-| `path_nodes` | array\<string\> | 否 | `[]` | A | 路径节点序列，如 `["Product:P001","Category:C01","Rule:R01","Window:W01"]` |
+| `path_nodes` | array\<string\> | 否 | `[]` | A | 路径节点序列，如 `["Product:P001","Category:C_MOBILE","Rule:R1","Window:W_R1"]` |
 | `path_rels` | array\<string\> | 否 | `[]` | A | 路径关系序列，长度比 `path_nodes` 少 1 |
 | `hops` | int | 否 | 0 | A | 跳数，**只允许 3 或 4**；口径见 §3.1 |
 | `rule_ids` | array\<string\> | 否 | `[]` | A | 命中的规则 ID，按 `rule_id` 升序 |
-| `order_info` | object \| null | 否 | null | C | 订单事实，结构见 §8 待确认项 |
+| `rule_evidence` | object \| null | 否 | null | A | **v1.1 新增**。规则证据（是否非人为、判定阈值），结构见 §8.1；为 null 时 `decide` 一律转 `需人工` |
+| `order_info` | object \| null | 否 | null | C | 订单事实，5 字段结构见 §8.2 |
 | `decision` | string \| null | 否 | null | C | `可退换` / `不可退换` / `需人工` |
 | `reason` | string \| null | 否 | null | C | 裁决理由，需含命中的 rule_id 与窗口天数 |
 | `error` | string \| null | 否 | null | 任意 | 错误码 `E01`~`E04`，正常时为 null |
@@ -109,7 +113,7 @@ def graph_retrieve(state: dict) -> dict:
 | 项 | 内容 |
 |---|---|
 | 入参 | `product_id`（必填，缺失→`E02`） |
-| 出参 | 写入 `path_nodes` / `path_rels` / `hops` / `rule_ids`，并回填 `category_id` |
+| 出参 | 写入 `path_nodes` / `path_rels` / `hops` / `rule_ids` / `rule_evidence`，并回填 `category_id` |
 | 异常 | 查不到规则→`error = E02`，四字段给空值（`[]`、`0`），**不得报 500** |
 | 约束 | 返回结构**原样透传** A-3，不加多余嵌套；字段名逐字一致 |
 
@@ -155,9 +159,36 @@ def recognize(image_path: str) -> dict:
 | `severity` | int | 严重度 1~3，**不是 0~100** |
 | `confidence` | float | 0~1 浮点，**不是百分数** |
 | `bbox` | array | `[[x1,y1,x2,y2], ...]`，像素坐标 |
-| `model` | string | 模型名 + 版本，如 `doubao-vision-1.5` |
+| `model` | string | `供应商-模型名-版本`，如 `doubao-vision-1.5`（v1.1 定稿，见 §8.4） |
 | `raw_json` | string | 原始响应字符串（未解析），便于回溯 |
 | `error` | string \| null | 失败时给错误码，其余字段按上表给默认值 |
+
+---
+
+### 4.7 外部接口字段（A-3 图谱返回 / E-3 健康检查）
+
+**A-3 `graph_retrieve` 内部查询返回**（对应 §3 的 4 个字段，字段名逐字固定，禁止自造 `path` / `relations`）：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `path_nodes` | array\<string\> | 是 | 节点序列，写不出结果时给 `[]` |
+| `path_rels` | array\<string\> | 是 | 关系序列，长度 = `path_nodes` 长度 - 1 |
+| `hops` | int | 是 | 3 或 4；查不到时给 `0`，不得给 null |
+| `rule_ids` | array\<string\> | 是 | 按 `rule_id` 升序；查不到时给 `[]` |
+
+**E-3 `GET /health` 返回**（4 字段，全部顶层，不加嵌套）：
+
+| 字段 | 类型 | 必填 | 取值 | 说明 |
+|---|---|---|---|---|
+| `status` | string | 是 | `ok` / `degraded` | 依赖异常时 `degraded`，**HTTP 仍返回 200** |
+| `neo4j` | string | 是 | `connected` / `disconnected` | 探活超时 2s |
+| `version` | string | 是 | git 短哈希 或 `0.1.0` | 与镜像标签一致 |
+| `ts` | string | 是 | ISO 8601 | 服务端当前时间，含时区 |
+
+**E-3 `GET /version`**：返回 `{"version": "<同上>"}`。
+
+> 对齐要求：`status` 只有 2 值、`neo4j` 只有 2 值，**不得改名**（如 `state` / `db`）；
+> 停库时 `/health` 必须仍是 200，不得 500 或挂住。
 
 ---
 
@@ -219,7 +250,7 @@ sequenceDiagram
 
 | 本文内容 | 对齐对象 | 验收方式 |
 |---|---|---|
-| §3 state 15 字段 | C-2 `docs/state_schema.md` + `orchestrator/state.py` | 逐行对表，不多不少 |
+| §3 state 16 字段 | C-2 `docs/state_schema.md` + `orchestrator/state.py` | 逐行对表，不多不少 |
 | §3.1 跳数口径 | A-3 `q_rule_1..3.cypher` 实际返回 | Browser 跑查询记录实际 hops |
 | §4.6 recognize 7 字段 | B-1 `vision/damage_detector.py` | 打印返回 dict 逐个核类型 |
 | §5 错误码 | 各模块代码常量 | `grep -r "E01"` 能查到 import |
@@ -228,22 +259,56 @@ sequenceDiagram
 
 ---
 
-## 8. 待确认项（v1.0 未定稿，v1.1 冻结）
+## 8. v1.1 定稿项（原 §8 三项待会签，已并入正文）
 
-| 项 | 现状 | 谁来定 | 截止 |
+| 项 | 提出人 | 提出日期 | 定稿结论 | 影响模块 |
+|---|---|---|---|---|
+| `intent` 枚举 | 刘昕沅（C2-1） | 2026-12-02 | `售后退换` / `售后咨询` / `其他`，三值逐字 | C |
+| `order_info` 字段 | 刘昕沅（C2-2） | 2026-12-02 | 5 字段，见 §8.2 | C、A |
+| `model` 字段格式 | 郭永亮（B2-5） | 2026-12-02 | `供应商-模型名-版本`，见 §8.4 | B、E |
+| `rule_evidence` | 杨昊博（A 侧反馈） | 2026-12-01 | 新增第 16 字段，见 §8.1 | A、C、D |
+
+### 8.1 `rule_evidence`（v1.1 新增，可选字段，A 写入）
+
+| 子字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `intent` 枚举取值 | 暂定 `售后退换` / `售后咨询` / `其他`，待 C-1 落地后回填 | 刘昕沅提，何普欣批 | 2026-12-02 |
-| `order_info` 内部字段 | 本周用 mock，结构待 C-1 定（建议 `order_id` / `product_id` / `pay_time` / `status`） | 刘昕沅 | 2026-12-02 |
-| `model` 字段格式 | 建议 `供应商-模型名-版本`，如 `doubao-vision-1.5` | 郭永亮 | 2026-12-02 |
+| `standard_id` | string | 是 | 命中的标准节点 ID，如 `S_R1_crack` |
+| `damage_type` | string | 是 | 5 值枚举之一，逐字 |
+| `is_non_human` | bool | 是 | 是否属非人为，取自 Standard 节点 |
+| `threshold` | string | 是 | 判定阈值原文，如 `长度≥5mm 或影响显示` |
+
+- 由 `graph_retrieve` 在返回四字段时顺带回填；**不进 `path_nodes` / `path_rels`，不影响 `hops`**。
+- 多条标准命中时按 `rule_id`、`damage_type` 排序取第一条。
+- 查不到标准（如破损类型未被规则覆盖）→ 整体 `null`；`null` 时 `decide` **一律给 `需人工`**，禁止仅凭 `rule_ids` 推断“人为破损不该退换”。
+
+### 8.2 `order_info`（5 字段，C 写入；本周可为 mock，结构须与真接口一致）
+
+| 子字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `order_id` | string | 是 | 订单号，如 `O20261125001` |
+| `product_id` | string | 是 | 指向商品，如 `P001` |
+| `pay_time` | string | 是 | ISO 8601，含时区 |
+| `signed_days` | int | 是 | **签收至今天数**（整数，≥0），由订单侧算好写入；`decide` 用它对比窗口天数 |
+| `status` | string | 是 | 订单状态，如 `已签收` |
+
+- 查不到订单 → `order_info = null` 且 `error = E03`，不抛异常、不 500。
+
+### 8.3 `intent` 枚举
+
+`售后退换` / `售后咨询` / `其他`。无法归类的 query 归 `其他`，不报错。
+
+### 8.4 `model` 字段格式
+
+`供应商-模型名-版本`，示例 `doubao-vision-1.5`；不得只写模型名，不得写内部部署编号。
 
 ---
 
-## 9. 已读确认
+## 9. v1.1 已读与签字确认（五人）
 
-| 成员 | 模块 | 已读 v1.0 | 截图 |
-|---|---|---|---|
-| 杨昊博 | A | ☐ | `docs/week1_acceptance/read_yanghaobo.png` |
-| 郭永亮 | B | ☐ | `docs/week1_acceptance/read_guoyongliang.png` |
-| 刘昕沅 | C | ☐ | `docs/week1_acceptance/read_liuxinyuan.png` |
-| 徐峻威 | E | ☐ | `docs/week1_acceptance/read_xujunwei.png` |
-| 宋昭颖 | 报告定稿/终审 | ☐ | `docs/week1_acceptance/read_songzhaoying.png` |
+| 成员 | 模块 | 已读 v1.1 | 签字日期 | 截图路径 |
+|---|---|---|---|---|
+| 杨昊博 | A 图谱与数据工程 | ☐ | | `docs/week2_acceptance/read_v11_yanghaobo.png` |
+| 郭永亮 | B 多模态感知 | ☐ | | `docs/week2_acceptance/read_v11_guoyongliang.png` |
+| 刘昕沅 | C 编排与工具层 | ☐ | | `docs/week2_acceptance/read_v11_liuxinyuan.png` |
+| 徐峻威 | E 部署与可观测性 | ☐ | | `docs/week2_acceptance/read_v11_xujunwei.png` |
+| 宋昭颖 | D+F 组长 | ☐ | | `docs/week2_acceptance/read_v11_songzhaoying.png` |

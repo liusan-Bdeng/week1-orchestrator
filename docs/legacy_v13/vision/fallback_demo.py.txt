@@ -1,0 +1,35 @@
+"""B/C boundary fault-injection diagnostics, never calls a paid API."""
+import argparse, json, sys
+from pathlib import Path
+from dataclasses import replace
+from unittest.mock import patch
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from vision import damage_detector as dd
+from orchestrator.tools.vision_tool import load_recognizer
+from orchestrator.tools.factory import a_seed_tools,W2_SEED
+from orchestrator.graph import offline_invoke
+from orchestrator.state import initial_state,NODE_ORDER
+from common.error_codes import E01,E04
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--scene',choices=['e01','timeout','quota','invalid_json']);p.add_argument('--out',default='logs/b_c_fallback');a=p.parse_args()
+    out=Path(a.out);out.mkdir(parents=True,exist_ok=True);trace=out/'trace.jsonl';trace.write_text('',encoding='utf-8')
+    tools=replace(a_seed_tools(as_of='2026-11-28',seed_dir=W2_SEED),recognize=load_recognizer(live=True))
+    results=[]
+    for scene in ([a.scene] if a.scene else ['e01','timeout','quota','invalid_json']):
+        def fake_ark(*args,**kwargs):
+            if scene=='timeout': raise TimeoutError()
+            if scene=='quota': raise RuntimeError('HTTP 429')
+            if scene=='invalid_json': return 'not json','doubao-vision-1.5'
+            raise AssertionError('bad image must not call Ark')
+        image=ROOT/'vision/testset'/('not_exists.png' if scene=='e01' else 'v_001.jpg')
+        with patch.object(dd,'_call_ark',side_effect=fake_ark):
+            run=offline_invoke(initial_state('b_c_'+scene,'订单号 O20261125001，申请退换',str(image)),tools,trace,with_trace=True)
+        s=run.state; expected=E01 if scene=='e01' else E04
+        assert s['error']==expected and s['decision']=='需人工' and s['image_result'] is None
+        assert [r['node'] for r in run.trace]==list(NODE_ORDER)
+        assert not any(c['tool'] in ('retrieve_policy','lookup_order') for r in run.trace for c in r['tool_calls'])
+        row={'scene':scene,'error':s['error'],'decision':s['decision'],'run_id':run.run_id,'status':'PASS','scope':'injected fault, no network'};results.append(row);print(json.dumps(row,ensure_ascii=False))
+    (out/'summary.json').write_text(json.dumps(results,ensure_ascii=False,indent=2)+'\n',encoding='utf-8');return 0
+if __name__=='__main__':raise SystemExit(main())

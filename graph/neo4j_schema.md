@@ -4,8 +4,6 @@
 适用版本：Neo4j 5.26 Community（Docker 镜像 `neo4j:5.26-community`）。
 设计目标：让"商品—品类—规则—时间窗口/破损标准"成为一条**可查询、可比对、可复现**的路径，而不是一堆文本块。
 
-> **角色代号说明**（对应《分工说明总览表_调整版》）：**A** 图谱与数据工程 ｜ **B** 多模态感知 ｜ **C** 编排与工具层 ｜ **D** 评测与归因 ｜ **E** 部署与可观测性 ｜ **F** 集成与交付（D、F 为同一人）；**组长** 为分工表外的统筹角色。全文以代号指代成员。
-
 ## 1. 节点属性（6 类节点，共 29 个属性）
 
 | 节点类型 | 属性 | 类型 | 说明 |
@@ -34,7 +32,7 @@
 | Standard | is_non_human | bool | 必填，是否属非人为，示例 `true`；落库时按字符串 `true/false` 转换 |
 | Standard | threshold | string | 必填，判定阈值描述，示例 `长度≥5mm 或影响显示` |
 | Standard | rule_id | string | 必填，所属规则外键，示例 `R1` |
-| Order | order_id | string | 必填，订单号，示例 `O20261125001`（**注意：A-1 只要求 3 个唯一约束，故未建 order_id 唯一约束，见 §7 待确认项**） |
+| Order | order_id | string | 必填，订单号，示例 `O20261125001`（**注意：A-1 只要求 3 个唯一约束，故未建 order_id 唯一约束，见 §6 待确认项**） |
 | Order | product_id | string | 必填，指向商品外键，示例 `P001` |
 | Order | signed_date | string | 必填，签收日期，`YYYY-MM-DD`，示例 `2026-11-22` |
 | Order | buyer_id | string | 选填，买家编号，示例 `U1001`（脱敏编号，非真实用户） |
@@ -54,8 +52,7 @@
 
 - `商品→品类→规则→时间窗口` 记 **3 跳**；
 - 在 3 跳基础上继续取 `破损标准` 记 **4 跳**；
-- 破损标准是 Rule 的第二个分支，第 4 跳的起点是 Rule 而非 Window。`path_nodes` 记录的是**访问顺序**，`path_rels` 里的关系类型本身都真实存在。
-- 该口径已由《接口契约 v1.0》§3.1 确认（"商品 → 品类 → 规则 → 窗口 → 破损标准 = 4 跳"），并附不变量：`节点数 = hops + 1`、`len(path_rels) = hops`。
+- 破损标准是 Rule 的第二个分支，第 4 跳的起点是 Rule 而非 Window。`path_nodes` 记录的是**访问顺序**，`path_rels` 里的关系类型本身都真实存在。此口径需与 D 侧确认后冻结（见 §6）。
 
 ## 3. 约束与索引
 
@@ -79,7 +76,6 @@
 ## 5. 建图与自查
 
 ```bash
-# 0. 连接串已在仓库根 .env（含本机演示口令，见 Q&A.md Q1/Q2），换库时改这里
 # 1. 静态校验种子数据（不需要 Neo4j）
 python graph/seed/check_seed.py
 
@@ -95,28 +91,11 @@ CALL db.schema.visualization()
 
 自查判定：`check_seed.py` 输出 `PASS` 且退出码 0；`init_graph.py` 输出孤立节点 0、规则覆盖率 3/3；`db.schema.visualization()` 返回 6 节点 5 关系。
 
-## 6. 与《接口契约 v1.0》的字段对齐
-
-图谱层对外只暴露契约 §3 的四个字段，类型与格式逐字一致：
-
-| 契约字段 | 契约类型 | A 侧实际值 | 备注 |
-| --- | --- | --- | --- |
-| `category_id` | string | `C_MOBILE` / `C_APPLIANCE` / `C_CLOTHING` / `C_FRESH` / `C_DIGITAL` | 契约示例写 `C01` 只是格式示意，本图谱用可读前缀；如 D-3 标注要求纯数字编号需统一改种子 |
-| `product_id` | string | `P001`…`P010` | 与契约示例一致 |
-| `path_nodes` | array\<string\> | `["Product:P001","Category:C_MOBILE","Rule:R1","Window:W_R1"]` | 元素格式 `Type:id`；Standard 节点为 `S_<rule>_<slug>`，slug 可反解破损类型 |
-| `path_rels` | array\<string\> | `["BelongsTo","AppliesTo","HasWindow"]` | 关系类型名，长度 = `len(path_nodes) - 1` |
-| `hops` | int（只允许 3/4） | `3`（到窗口）/ `4`（含标准） | 满足 `节点数 = hops + 1` |
-| `rule_ids` | array\<string\> 升序 | `["R1"]` | 单行单规则 |
-
-`error = E02` 的语义：A 侧不写 state（职责在 C 的 `graph_retrieve`），但查询在"商品不存在 / 品类无规则 / 缺窗口"时一律返回 **0 行**，由 C 映射为 `E02` + 四字段空值（`[]`、`0`），与契约 §5 一致。
-
-## 7. 待与其他模块确认的口径（第 1 周接口对齐项）
+## 6. 待与其他模块确认的口径（第 1 周接口对齐项）
 
 | 序号 | 待确认点 | 我的取值 | 需要谁确认 |
 | --- | --- | --- | --- |
-| 1 | ~~第 4 跳口径~~ **已关闭**：接口契约 v1.0 §3.1 明确"商品→品类→规则→窗口→破损标准 = 4 跳" | `path_nodes` 按访问顺序记录（Rule→Window→Standard），`path_rels` 保留真实关系类型 | 已由D在 v1.0 定稿 |
-| 2 | `hops` 为 3 或 4，不出现其他值；无规则时返回 0 行而非报错 | 无规则 → 0 行（对应错误码 E02） | D |
-| 3 | `Order.order_id` 是否需要唯一约束（当前按 A-1 只建 3 个唯一约束） | 未建，靠脚本与 csv 校验兜底 | 组长 / E（E-4 灌数） |
-| 4 | `Category.parent_category_id` 当前为空，是否需要强制写入 | 仅二级品类写入 | C（意图路由是否按层级匹配品类） |
-| 5 | 契约 §3 四字段里没有 `is_non_human` / `threshold`，`decide` 无法判"人为破损" | 暂由 `standard_id` 的 damage slug 反解破损类型，非人为标记缺失 | D（建议 v1.1 增 `rule_evidence`） |
-| 6 | `path_rels` 元素格式契约未规定 | 用关系类型名 `BelongsTo`，非 `Product-[:BelongsTo]->Category` 整串 | C（透传时是否需整串） |
+| 1 | 第 4 跳的起点：标准是 Rule 的分支，严格图路径上不存在 Window→Standard 边 | `path_nodes` 按访问顺序记录（Rule→Window→Standard），`path_rels` 保留真实关系类型 | 何普欣（评测口径）、刘昕沅（state 字段） |
+| 2 | `hops` 为 3 或 4，不出现其他值；无规则时返回 0 行而非报错 | 无规则 → 0 行（对应错误码 E02） | 何普欣 |
+| 3 | `Order.order_id` 是否需要唯一约束（当前按 A-1 只建 3 个唯一约束） | 未建，靠脚本与 csv 校验兜底 | 组长 / 徐峻威（E-4 灌数） |
+| 4 | `Category.parent_category_id` 当前为空，是否需要强制写入 | 仅二级品类写入 | 刘昕沅（意图路由是否按层级匹配品类） |

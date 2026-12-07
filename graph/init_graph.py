@@ -84,7 +84,7 @@ def connect(env: dict[str, str]):
         return None, "未安装 neo4j 驱动，请先执行 pip install -r requirements.txt"
     password = env.get("NEO4J_PASSWORD", "")
     if not password or password.startswith("change_me"):
-        return None, "NEO4J_PASSWORD 未配置：仓库根目录的 .env 已带本机演示口令，请确认该文件存在且未被改坏"
+        return None, "NEO4J_PASSWORD 未配置：请复制 .env.example 为 .env 并填写真实口令"
     try:
         driver = GraphDatabase.driver(env["NEO4J_URI"], auth=(env["NEO4J_USER"], password))
         driver.verify_connectivity()
@@ -315,13 +315,14 @@ def verify(session) -> dict:
     return metrics
 
 
-def render_chain(path_nodes: list[str], path_rels: list[str]) -> str:
-    """把 "Type:id" 节点串与关系串渲染成 Product:P001-[:BelongsTo]->Category:... 形式。"""
+def render_chain(path_nodes: list[dict], path_rels: list[str]) -> str:
+    """把节点/边序列渲染成 Product-[:BelongsTo]->Category 形式，便于人工核对。"""
     if not path_nodes:
         return ""
-    parts = [path_nodes[0]]
-    for rel, node in zip(path_rels, path_nodes[1:]):
-        parts.append(f"-[:{rel}]-> {node}")
+    labels = [node.get("label", "?") for node in path_nodes]
+    parts = [labels[0]]
+    for rel, label in zip(path_rels, labels[1:]):
+        parts.append(f"-[:{rel}]-> {label}")
     return " ".join(parts)
 
 
@@ -346,27 +347,10 @@ def sample_paths(session, query_dir: Path) -> list[dict]:
                 "hops": record["hops"],
                 "rule_ids": record["rule_ids"],
                 "chain": render_chain(record["path_nodes"], record["path_rels"]),
-                "window_node": record["path_nodes"][-1],
+                "window_days": record["path_nodes"][-1].get("days"),
             }
         )
     return samples
-
-
-def detect_screenshots() -> dict[str, str]:
-    """检查 docs/screenshots 下三张验收截图是否已就位，返回 {用途: 相对路径}。"""
-    folder = ROOT.parent / "docs" / "screenshots"
-    prefixes = {
-        "visualization": "graph_visualization",
-        "counts": "graph_counts",
-        "init_log": "graph_init_log",
-    }
-    found: dict[str, str] = {}
-    if folder.is_dir():
-        for key, prefix in prefixes.items():
-            matches = sorted(folder.glob(f"{prefix}_*.png"))
-            if matches:
-                found[key] = matches[-1].relative_to(ROOT.parent).as_posix()
-    return found
 
 
 def render_report(metrics: dict, samples: list[dict], elapsed: float, env: dict,
@@ -382,21 +366,9 @@ def render_report(metrics: dict, samples: list[dict], elapsed: float, env: dict,
     )
     sample_rows = "\n".join(
         f"| {s['product_id']} | {s['hops']} | {'、'.join(s['rule_ids'])} | "
-        f"`{s['window_node']}` | `{s['chain']}` |"
+        f"{s['window_days']} 天 | `{s['chain']}` |"
         for s in samples
     ) or "| - | - | - | - | 抽样查询未执行（缺少 queries/q_rule_1.cypher） |"
-    shots = detect_screenshots()
-    shot_rows = "\n".join(
-        f"| {idx} | {label} | `{shots.get(key, '待补')}` | {'已完成' if key in shots else '待补'} |"
-        for idx, (key, label) in enumerate(
-            [
-                ("visualization", "`CALL db.schema.visualization()` 的 6 节点 5 关系图"),
-                ("counts", "节点/关系计数查询结果（与第 2 节数字一致）"),
-                ("init_log", "本脚本日志（终端或 `graph/logs/init_*.log`）"),
-            ],
-            start=1,
-        )
-    )
     rule_gap = metrics["rules_without_window"] + metrics["rules_without_standard"]
     coverage = (
         f"{metrics['total_rules']}/{metrics['total_rules']}"
@@ -451,17 +423,17 @@ def render_report(metrics: dict, samples: list[dict], elapsed: float, env: dict,
 
 ## 5. 三条规则路径抽样（q_rule_1 实跑）
 
-`path_nodes` 为 `array<string>`，元素格式 `Type:id`（接口契约 v1.0 §3）；下表"窗口"列为路径末节点。
-
-| 商品 | hops | rule_ids | 窗口节点 | 路径 |
+| 商品 | hops | rule_ids | 窗口 | 路径 |
 | --- | --- | --- | --- | --- |
 {sample_rows}
 
-## 6. 截图（验收要求 3 张，已就位 {len(shots)}/3）
+## 6. 截图（验收要求 3 张，需在组长机器上现场补）
 
-| 序号 | 截图内容 | 文件 | 状态 |
+| 序号 | 截图内容 | 建议文件名 | 状态 |
 | --- | --- | --- | --- |
-{shot_rows}
+| 1 | `CALL db.schema.visualization()` 的 6 节点 5 关系图 | `graph_visualization_{datetime.now():%Y%m%d}.png` | 待补 |
+| 2 | 节点/关系计数查询结果（与第 2 节数字一致） | `graph_counts_{datetime.now():%Y%m%d}.png` | 待补 |
+| 3 | 本脚本日志（终端或 `graph/logs/init_{datetime.now():%Y%m%d}.log`） | `graph_init_log_{datetime.now():%Y%m%d}.png` | 待补 |
 
 补图要求：截图需含窗口标题或系统时间，能看出是本机真实运行；不使用聊天记录截图。
 """

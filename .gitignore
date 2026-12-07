@@ -1,10 +1,46 @@
-.env
-*.pyc
-__pycache__/
-.pytest_cache/
-.venv/
+
 logs/trace.jsonl
 vision/samples/raw/
 
 .venv_backup/
 .idea/
+
+# Python virtual environments
+.venv/
+.venv_backup/
+venv/
+
+# Python caches
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Sensitive environment configuration
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local IDE settings
+.idea/
+.vscode/
+
+# Temporary test results
+.coverage
+htmlcov/
+logs/
+
+# Local uploaded files
+data/uploads/
+
+# Archives
+*.zip
+*.rar
+*.7z
+
+# Operating system files
+.DS_Store
+Thumbs.db

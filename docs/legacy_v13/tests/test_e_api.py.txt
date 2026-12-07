@@ -1,0 +1,388 @@
+"""E 侧本地回归。测试入口和裁决仅用于验证 HTTP、计时和跑批。"""
+import base64
+import csv
+import io
+import json
+import os
+import socket
+import sqlite3
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+import uvicorn
+from PIL import Image
+
+from api.main import app
+from api.c_runtime import NATIVE_TARGET, TeamRuntime
+from api.telemetry import NODE_NAMES, timed_node
+from deploy import batch_run
+
+
+@timed_node
+def image_understand(state):
+    if not Path(state['image_path']).is_file():
+        raise ValueError('missing test image')
+    if state['query'] == '测试异常':
+        raise RuntimeError('private exception details')
+    time.sleep(0.005)
+    return state
+
+
+@timed_node
+def intent_route(state):
+    return state
+
+
+@timed_node
+def graph_retrieve(state):
+    return dict(state, rule_ids=['TEST-R'], hops=3,
+                path_nodes=['test-product', 'test-category', 'test-rule', 'test-window'],
+                path_rels=['test-1', 'test-2', 'test-3'])
+
+
+@timed_node
+def order_query(state):
+    return state
+
+
+@timed_node
+def decide(state):
+    return dict(state, decision='可退换', reason='仅供接口自测 ' + state['query'], error=None)
+
+
+def local_fixture(state):
+    for node in (image_understand, intent_route, graph_retrieve, order_query, decide):
+        state = node(state)
+    return state
+
+
+def compiled_fixture():
+    from langgraph.graph import END, START, StateGraph
+    graph = StateGraph(dict)
+    previous = START
+    for fn in (image_understand, intent_route, graph_retrieve, order_query, decide):
+        graph.add_node(fn.__name__, fn.__wrapped__)
+        graph.add_edge(previous, fn.__name__)
+        previous = fn.__name__
+    graph.add_edge(previous, END)
+    return graph.compile()
+
+
+@timed_node
+async def domain_node(state):
+    return dict(state, decision='需人工', error='E04', rule_ids=[], hops=0,
+                path_nodes=[], path_rels=[], reason='测试降级')
+
+
+def send(url, body, content_type='application/json'):
+    data = json.dumps(body, ensure_ascii=False).encode() if isinstance(body, dict) else body
+    req = urllib.request.Request(url + '/chat', data, {'Content-Type': content_type})
+    try:
+        response = urllib.request.urlopen(req, timeout=10)
+    except urllib.error.HTTPError as exc:
+        response = exc
+    with response:
+        return response.status, json.load(response)
+
+
+class WeekTwo(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.root = Path(cls.tmp.name)
+        cls.trace_dir = cls.root / 'traces'
+        cls.target = __name__ + ':local_fixture'
+        scope = patch.dict(os.environ, CHAT_WORKFLOW=cls.target, CHAT_TRACE_ENABLED='1',
+                           CHAT_TRACE_DIR=str(cls.trace_dir), UPLOAD_DIR=str(cls.root / 'uploads'))
+        scope.start()
+        cls.addClassCleanup(scope.stop)
+        im = io.BytesIO()
+        Image.new('RGB', (2, 2), 'blue').save(im, 'PNG')
+        cls.png = im.getvalue()
+        cls.encoded = base64.b64encode(cls.png).decode()
+        sock = socket.socket()
+        sock.bind(('127.0.0.1', 0))
+        cls.port = sock.getsockname()[1]
+        cls.url = f'http://127.0.0.1:{cls.port}'
+        cls.server = uvicorn.Server(uvicorn.Config(app, lifespan='off', log_level='error', access_log=False))
+        thread = threading.Thread(target=cls.server.run, kwargs={'sockets': [sock]}, daemon=True)
+        thread.start()
+        def stop():
+            cls.server.should_exit = True
+            thread.join(5)
+            sock.close()
+        cls.addClassCleanup(stop)
+        for _ in range(200):
+            if cls.server.started:
+                break
+            time.sleep(0.025)
+        if not cls.server.started:
+            raise RuntimeError('自测 HTTP 服务启动失败。')
+
+    def payload(self, task_id='local-test', query='  原始诉求  '):
+        return dict(task_id=task_id, query=query, image_name='t_001.png', image_base64=self.encoded)
+
+    def rows(self, directory):
+        with (directory / 'summary.csv').open(encoding='utf-8-sig', newline='') as stream:
+            return list(csv.DictReader(stream))
+
+    def test_json_parallel_timing_and_switch(self):
+        ids = ['parallel-a', 'parallel-b']
+        with ThreadPoolExecutor(2) as pool:
+            replies = list(pool.map(lambda key: send(self.url, self.payload(key)), ids))
+        for key, (status, result) in zip(ids, replies):
+            self.assertEqual((status, result['task_id'], result['reasoning']['reason']), (200, key, '仅供接口自测   原始诉求  '))
+            self.assertEqual([r['node'] for r in result['trace']], list(NODE_NAMES))
+            self.assertEqual([r['seq'] for r in result['trace']], list(range(1, 6)))
+            self.assertTrue(all(r['task_id'] == key and r['duration_ms'] >= 0 for r in result['trace']))
+            self.assertGreaterEqual(result['trace'][0]['duration_ms'], 4)
+        before = set(self.trace_dir.glob('*.json'))
+        with patch.dict(os.environ, CHAT_TRACE_ENABLED='0'):
+            status, result = send(self.url, self.payload(ids[0]))
+        self.assertEqual(set(self.trace_dir.glob('*.json')), before)
+        self.assertEqual(result, {**replies[0][1], 'trace': []})
+
+    def test_images_legacy_form_and_swagger(self):
+        payload = self.payload()
+        status, _ = send(self.url, dict(payload, image_base64='data:image/png;base64,' + self.encoded))
+        self.assertEqual(status, 200)
+        for value, expected in [('%%%bad', 400), (base64.b64encode(self.png[:24]).decode(), 400),
+                                ('data:image/jpeg;base64,' + self.encoded, 415)]:
+            status, obj = send(self.url, dict(payload, image_base64=value))
+            self.assertEqual((status, obj['error'], obj['trace']), (expected, 'E01', []))
+        chunks = [
+            b'--w2\r\nContent-Disposition: form-data; name="query"\r\n\r\nlegacy\r\n',
+            b'--w2\r\nContent-Disposition: form-data; name="order_no"\r\n\r\nO1\r\n',
+            b'--w2\r\nContent-Disposition: form-data; name="image"; filename="old.png"\r\nContent-Type: image/png\r\n\r\n',
+            self.png, b'\r\n--w2--\r\n']
+        status, obj = send(self.url, b''.join(chunks), 'multipart/form-data; boundary=w2')
+        self.assertEqual((status, obj['decision']), (200, '可退换'))
+        with urllib.request.urlopen(self.url + '/openapi.json') as response:
+            schema = json.load(response)['paths']['/chat']['post']
+        self.assertEqual(set(schema['requestBody']['content']), {'application/json', 'multipart/form-data'})
+        for endpoint, asset in [('/docs', '/docs-assets/swagger-ui-bundle.js'), ('/redoc', '/docs-assets/redoc.standalone.js')]:
+            with urllib.request.urlopen(self.url + endpoint) as response:
+                html = response.read().decode()
+            self.assertIn(asset, html)
+            self.assertNotIn('src="https://', html)
+            with urllib.request.urlopen(self.url + asset) as response:
+                self.assertEqual(response.status, 200)
+
+    def test_errors_have_request_or_node_evidence(self):
+        with patch.dict(os.environ, CHAT_WORKFLOW='absent_test_workflow:graph'):
+            status, obj = send(self.url, self.payload('unavailable'))
+        self.assertEqual((status, obj['code'], obj['decision'], obj['trace']), (503, 'workflow_unavailable', None, []))
+        status, obj = send(self.url, self.payload('fails', '测试异常'))
+        self.assertEqual((status, obj['code']), (502, 'workflow_failed'))
+        self.assertNotIn('private exception', json.dumps(obj))
+        self.assertEqual([(r['node'], r['status'], r['error']) for r in obj['trace']],
+                         [('image_understand', 'error', 'node_exception')])
+        logs = [json.loads(f.read_text(encoding='utf-8')) for f in self.trace_dir.glob('*.json')]
+        self.assertTrue(any(r['task_id'] == 'fails' and r['trace'] == obj['trace'] and r['duration_ms'] >= 0 for r in logs))
+        with patch.dict(os.environ, CHAT_WORKFLOW=__name__ + ':domain_node'):
+            status, obj = send(self.url, self.payload('domain'))
+        self.assertEqual((status, obj['decision'], obj['error'], obj['trace'][0]['error']), (200, '需人工', 'E04', 'E04'))
+
+    def test_compiled_langgraph_callbacks(self):
+        with patch('api.chat.load_workflow', return_value=compiled_fixture()):
+            status, result = send(self.url, self.payload('real-langgraph'))
+            self.assertEqual(status, 200)
+            self.assertEqual([r['node'] for r in result['trace']], list(NODE_NAMES))
+            status, result = send(self.url, self.payload('real-langgraph-error', '测试异常'))
+            self.assertEqual((status, result['trace'][0]['error']), (502, 'node_exception'))
+
+    def test_delivered_c_graph_through_http_and_replay(self):
+        from contextlib import ExitStack
+        from unittest.mock import Mock
+        from orchestrator.replay import read_runs, replay_once
+        from orchestrator.tools.factory import ROOT, a_seed_tools
+
+        # Only A/B inputs are diagnostic. E's HTTP handler, C's service, five
+        # LangGraph nodes, batch writer and replay reader run their actual code.
+        tools = a_seed_tools(as_of='2026-11-28', a_demo_policy=False)
+        driver = Mock()
+        out = Path(os.getenv('WEEK2_C_SMOKE_OUT', self.root / 'c-smoke'))
+        with ExitStack() as scope:
+            runtime = TeamRuntime()
+            scope.callback(runtime.close)
+            scope.enter_context(patch.dict(app.state._state, team_runtime=runtime))
+            scope.enter_context(patch.dict(os.environ, CHAT_WORKFLOW=NATIVE_TARGET, CHAT_TOOL_MODE='real-cache'))
+            scope.enter_context(patch('api.c_runtime.runtime_options', return_value={'log_path': None}))
+            factory = scope.enter_context(patch('orchestrator.service.real_tools', return_value=(tools, driver)))
+            args = [str(ROOT / 'eval/c_smoke_tasks.json'), '--url', self.url, '--out', str(out),
+                    '--expected-count', '12', '--force']
+            self.assertEqual(batch_run.main(args), 0)
+            rows = self.rows(out)
+            self.assertEqual(len(rows), 12)
+            self.assertTrue(all(row['trace_rows'] == '5' and row['tool_mode'] == 'a-seed' for row in rows))
+            native = read_runs(out / 'traces.jsonl')
+            self.assertEqual(set(native), {row['run_id'] for row in rows})
+            for group in native.values():
+                self.assertEqual(replay_once(group)[0], replay_once(group)[0])
+                self.assertTrue(all(r['ts'].endswith('+08:00') and not r['a_demo_policy'] for r in group))
+            first = json.loads((ROOT / 'eval/c_smoke_tasks.json').read_text(encoding='utf-8'))[0]
+            _, body, error = batch_run.prepare(first, ROOT / 'eval', self.url + '/chat')
+            self.assertIsNone(error)
+            status, real = send(self.url, body)
+            self.assertEqual(status, 200)
+            self.assertEqual(real['rule_evidence']['standard_id'], 'S_R1_crack')
+            self.assertEqual(real['rule_evidence'], real['reasoning']['rule_evidence'])
+            self.assertEqual(real['model'], 'mock-fixture-v1')
+            self.assertIsInstance(real['duration_ms'], int)
+            self.assertEqual(real['trace'][0]['input_digest']['query'], first['query'])
+            last_jsonl = next(f for f in self.trace_dir.glob('*.jsonl') if real['run_id'] in read_runs(f))
+            self.assertEqual(read_runs(last_jsonl)[real['run_id']], real['trace'])
+            refused, _ = batch_run.submit(self.url + '/chat', body, 10, formal=True)
+            self.assertEqual((refused['status'], refused['code']), ('unscorable', 'wrong_evaluation_mode'))
+            # The old form supplies the order separately; the query remains byte-for-byte intact.
+            query = '  能退换吗？  '
+            order = 'O20261125001'
+            png = (ROOT / 'orchestrator/fixtures/images/crack.png').read_bytes()
+            form = (b'--c11\r\nContent-Disposition: form-data; name="query"\r\n\r\n' + query.encode()
+                    + b'\r\n--c11\r\nContent-Disposition: form-data; name="order_no"\r\n\r\n' + order.encode()
+                    + b'\r\n--c11\r\nContent-Disposition: form-data; name="image"; filename="crack.png"\r\n'
+                      b'Content-Type: image/png\r\n\r\n' + png + b'\r\n--c11--\r\n')
+            status, legacy = send(self.url, form, 'multipart/form-data; boundary=c11')
+            self.assertEqual((status, legacy['rule_ids'], legacy['error']), (200, ['R1'], None))
+            self.assertEqual(legacy['trace'][0]['input_digest']['query'], query)
+            self.assertEqual(legacy['trace'][3]['output_digest']['order_info']['order_id'], order)
+            self.assertNotIn('order_id', legacy['trace'][0]['input_digest'])
+            self.assertEqual(replay_once(legacy['trace'])[0], replay_once(legacy['trace'])[0])
+            conflict, _ = send(self.url, dict(body, order_id='conflicting-order'))
+            self.assertEqual(conflict, 422)
+            scope.enter_context(patch.dict(os.environ, CHAT_TRACE_ENABLED='0'))
+            status, disabled = send(self.url, body)
+            self.assertEqual((status, disabled['decision'], disabled['trace']), (200, real['decision'], []))
+            factory.assert_called_once()
+        driver.close.assert_called_once()
+
+    def test_formal_empty_lookup_and_interrupted_lookup(self):
+        # A successful zero-row lookup is scoreable. A later tool exception is not.
+        trace = [
+            dict(task_id='t_020', run_id='test-run', seq=seq, node=node, status='ok',
+                 duration_ms=0, input_digest={}, output_digest={}, tool_calls=[],
+                 version='week2-c-v1.1-r3', tool_mode='real-cache', a_demo_policy=False)
+            for seq, node in enumerate(NODE_NAMES, 1)
+        ]
+        response = dict(task_id='t_020', run_id='test-run', decision='需人工', error='E02',
+                        rule_ids=[], hops=0, reasoning={}, trace=trace)
+        calls = trace[2]['tool_calls']
+        for case, expected in [('no_result', ('unscorable', 'no_graph_result')),
+                               ('no_rule', ('domain_error', None)),
+                               ('tool_failed', ('unscorable', 'upstream_error'))]:
+            with self.subTest(case=case):
+                if case == 'no_rule':
+                    calls.append(dict(tool='retrieve_policy', kind='retrieval', meta={'source': 'neo4j-a3', 'adapter':'graph.week2.retrieval.retrieve', 'query_failed':False}))
+                if case == 'tool_failed':
+                    calls.append(dict(tool='lookup_rule_details', exception_type='TimeoutError'))
+                reply = io.BytesIO(json.dumps(response).encode())
+                reply.status = 200
+                with patch('urllib.request.urlopen', return_value=reply):
+                    result, retry = batch_run.submit(self.url + '/chat', {'task_id': 't_020'}, 1, formal=True)
+                self.assertEqual((result['status'], result['code']), expected)
+                self.assertFalse(retry)
+
+    def test_delivered_gold_and_e02(self):
+        from eval.task_paths import image_file, path_matches
+        from eval.validate import validate
+        path = Path(__file__).resolve().parents[1] / 'eval/tasks.json'
+        tasks = json.loads(path.read_text(encoding='utf-8-sig'))
+        errors, stats = validate(tasks, str(path.parent), False)
+        self.assertEqual((errors, stats['total']), ([], 20))
+        self.assertEqual(sum(t['gold_hops'] == 0 for t in tasks), 4)
+        no_rule = next(t for t in tasks if t['gold_hops'] == 0)
+        self.assertTrue(path_matches(no_rule['gold_path'], [], []))
+        self.assertFalse(path_matches(tasks[0]['gold_path'], [], []))
+        self.assertEqual(image_file(path.parent, tasks[0]['image_path']), path.parent / 'images/t_001.png')
+        for change in (dict(gold_answer='可退换'), dict(gold_path=['Rule:R1']), dict(gold_hops=False)):
+            bad = [dict(t, **change) if t is no_rule else t for t in tasks]
+            self.assertTrue(validate(bad, str(path.parent), False)[0])
+
+    def test_team_supplied_trace_and_short_circuit_state(self):
+        row = dict(task_id='native-trace', seq=1, node='image_understand', duration_ms=17,
+                   input_digest='from-c-in', output_digest='from-c-out', status='error', error='E01')
+        captured = {}
+        def team_output(state):
+            captured.update(state)
+            return dict(state, decision='需人工', reason='识别失败', error='E01',
+                        image_result={'model': 'test-vision-version'}, trace=[row])
+        with patch('api.chat.load_workflow', return_value=team_output):
+            status, result = send(self.url, dict(self.payload('native-trace'), order_id='order-test', product_id='product-test'))
+        self.assertEqual((status, result['error'], result['rule_ids'], result['hops']), (200, 'E01', [], 0))
+        self.assertEqual((result['model'], result['trace']), ('test-vision-version', [row]))
+        self.assertEqual((captured['order_id'], captured['product_id'], Path(captured['image_path']).name),
+                         ('order-test', 'product-test', 't_001.png'))
+
+    def dataset(self, directory, size):
+        directory.mkdir(parents=True)
+        (directory / 'fixture.png').write_bytes(self.png)
+        tasks = [dict(task_id=f't_{i:03d}', query=f'接口自测 {i}', image_path='fixture.png',
+                      gold_answer='不可退换' if i == 2 else '可退换', gold_path=[], gold_hops=3,
+                      gold_conditions='仅供测试') for i in range(1, size + 1)]
+        path = directory / 'tasks.json'
+        path.write_text(json.dumps(tasks, ensure_ascii=False), encoding='utf-8')
+        return path, tasks
+
+    def test_batch_twenty_and_resume(self):
+        path, _ = self.dataset(self.root / 'twenty', 20)
+        output = Path(os.environ['WEEK2_SAMPLE_OUT']) if 'WEEK2_SAMPLE_OUT' in os.environ else self.root / 'batch20'
+        args = [str(path), '--url', self.url, '--out', str(output), '--expected-count', '20']
+        with patch('api.chat.load_workflow', return_value=compiled_fixture()):
+            self.assertEqual(batch_run.main(args), 0)
+        first = self.rows(output)
+        self.assertEqual(len(first), 20)
+        self.assertEqual(sum(int(r['gold_hit']) for r in first), 19)
+        self.assertEqual(first[1]['gold_hit'], '0')
+        self.assertEqual(len((output / 'traces.jsonl').read_text(encoding='utf-8').splitlines()), 100)
+        self.assertTrue(all(r['trace_rows'] == '5' for r in first))
+        with patch.object(batch_run, 'submit', side_effect=AssertionError('已成功的样本被重复提交')):
+            self.assertEqual(batch_run.main(args), 0)
+        self.assertEqual(first, self.rows(output))
+
+    def test_missing_retry_and_interrupted_run(self):
+        path, items = self.dataset(self.root / 'interrupted', 3)
+        output = self.root / 'resume'
+        args = [str(path), '--url', self.url, '--out', str(output), '--expected-count', '4', '--retries', '1']
+        items[1]['image_path'] = 'missing.png'
+        path.write_text(json.dumps(items, ensure_ascii=False), encoding='utf-8')
+        actual = batch_run.run_task
+        def interrupt(db, task, params):
+            if task['task_id'] == 't_002':
+                raise KeyboardInterrupt()
+            return actual(db, task, params)
+        with patch.object(batch_run, 'run_task', side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            batch_run.main(args)
+        # 第三条第一次的 HTTP 调用真正返回 503，恢复入口后的重试成功。
+        original_submit = batch_run.submit
+        calls = []
+        def temporary_failure(endpoint, payload, timeout):
+            calls.append(payload['task_id'])
+            self.assertFalse(any(k.startswith('gold_') for k in payload))
+            if len(calls) == 1:
+                with patch.dict(os.environ, CHAT_WORKFLOW='absent_test_workflow:graph'):
+                    return original_submit(endpoint, payload, timeout)
+            return original_submit(endpoint, payload, timeout)
+        with patch.object(batch_run, 'submit', side_effect=temporary_failure):
+            self.assertEqual(batch_run.main(args), 1)
+        self.assertEqual(calls, ['t_003', 't_003'])
+        rows = self.rows(output)
+        self.assertEqual([(r['code'], r['attempts']) for r in rows],
+                         [('', '1'), ('missing_image', '1'), ('', '2'), ('missing_task', '0')])
+        self.assertEqual(rows[1]['gold_hit'], '')
+        with sqlite3.connect(output / 'run.sqlite3') as db:
+            failure = json.loads(db.execute("SELECT result FROM attempts WHERE task_id='t_003' ORDER BY id LIMIT 1").fetchone()[0])
+        self.assertEqual(failure['http_status'], 503)
+        (path.parent / 'missing.png').write_bytes(self.png)
+        self.assertEqual(batch_run.main(args), 1)
+        self.assertEqual(self.rows(output)[1]['status'], 'ok')
+        items.append(items[0])
+        path.write_text(json.dumps(items), encoding='utf-8')
+        self.assertEqual(batch_run.main(args), 2)

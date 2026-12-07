@@ -1,0 +1,1 @@
+af72d0ca8214e716cc42b69724c05d35814719970a0f0beef680f275858186cc  vision/damage_detector.py
