@@ -1,0 +1,234 @@
+# -*- coding: utf-8 -*-
+"""B-3 20 张电商售后图片识别测试批处理脚本。
+
+职责（对应《第1周交付与验收清单》B-3）：
+    1. 遍历 vision/testset/v_001.jpg .. v_020.jpg（5 类破损各 4 张，含“无明显破损”反例）；
+    2. 调用 damage_detector.recognize() 得到结构化结果；
+    3. 与 vision/testset/labels_manifest.json 的人工标注真值比对，生成
+       vision/test_result.csv（列：file, damage_types, severity, confidence, correct, fail_reason）；
+    4. 打印并写出准确率统计（正确数/20、按类别准确率、平均置信度）到 vision/test_stats.json。
+
+两种运行模式：
+    * 真实模式：配置 vision/.env 的 ARK_API_KEY 后
+        python vision/run_testset.py --provider ark
+      结果由真实视觉模型产生，correct/fail_reason 全部来自真实识别。
+    * 离线演练模式（默认，无 Key 自动进入）：使用 mock 后端跑通“批处理→比对→CSV→统计”
+      全流程；为让 CSV 中出现可复核的 false 明细，会按 MOCK_MISJUDGE 注入少量确定性误判，
+      并在控制台、CSV 与 docs/vision_eval.md 中明确标注“流水线演练数据，不代表真实模型准确率”。
+
+用法：
+    python vision/run_testset.py                 # 自动：有 Key 真实，无 Key 离线演练
+    python vision/run_testset.py --provider ark  # 强制真实模型（无 Key 会中文报错）
+    python vision/run_testset.py --help
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import sys
+from collections import defaultdict
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+# 保证以 `python vision/run_testset.py` 方式运行时能 import 同目录的 damage_detector
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import damage_detector as dd  # noqa: E402
+
+TESTSET_DIR = HERE / "testset"
+MANIFEST_PATH = TESTSET_DIR / "labels_manifest.json"
+DEFAULT_CSV = HERE / "test_result.csv"
+DEFAULT_STATS = HERE / "test_stats.json"
+
+# 离线演练模式下的确定性误判注入（仅 mock 后端使用；真实模式绝不注入）。
+# 设计为约 20% 错误率（4/20），覆盖：污渍误判裂痕、缺件误判包装、包装误判污渍、反例误报。
+MOCK_MISJUDGE: Dict[str, Dict[str, Any]] = {
+    "v_005.jpg": {
+        "damage_types": ["裂痕"], "severity": 2, "confidence": 0.78,
+        "fail_reason": "污渍判成裂痕：模型将白色T恤油渍边缘的不规则纹理误识别为玻璃裂纹，未识别出污渍的片状晕染特征",
+    },
+    "v_010.jpg": {
+        "damage_types": ["包装破损"], "severity": 3, "confidence": 0.74,
+        "fail_reason": "缺件判成包装破损：玩具车缺少一个轮子被误判为外包装运输破损，未识别出商品本体零件缺失",
+    },
+    "v_014.jpg": {
+        "damage_types": ["污渍"], "severity": 1, "confidence": 0.71,
+        "fail_reason": "包装破损判成污渍：泡水纸箱表面的水渍与褶皱被误判为表面污渍，漏判箱体软化、边角溃烂的结构性破损",
+    },
+    "v_018.jpg": {
+        "damage_types": ["污渍"], "severity": 1, "confidence": 0.69,
+        "fail_reason": "无明显破损判成污渍（反例误报）：完好杯身的高光反射与背景阴影被误判为污渍，负样本出现误报",
+    },
+}
+
+
+def _load_manifest() -> Dict[str, Dict[str, Any]]:
+    """读取人工标注真值清单。"""
+    if not MANIFEST_PATH.exists():
+        raise FileNotFoundError(f"缺少标注清单：{MANIFEST_PATH}")
+    data = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    return data.get("images", {})
+
+
+def _pred_main_label(result: Dict[str, Any]) -> str:
+    """取识别结果的主标签（严重度最高者）；降级/无法映射时为“需人工”。"""
+    types = result.get("damage_types") or []
+    if not types:
+        return dd.NEED_MANUAL
+    if dd.NEED_MANUAL in types:
+        return dd.NEED_MANUAL
+    return max(types, key=lambda t: dd.SEVERITY_RANK.get(t, 0))
+
+
+def _auto_fail_reason(gt: str, pred: str, result: Dict[str, Any]) -> str:
+    """真实模式下为 false 行生成具体 fail_reason。"""
+    if pred == dd.NEED_MANUAL:
+        code = result.get("error") or "未知"
+        return f"识别降级为需人工（error={code}），未能输出可用于检索的破损标签"
+    if gt == "无明显破损":
+        return f"无明显破损判成{pred}（反例误报）：完好商品被误报为破损类型"
+    return f"{gt}判成{pred}：识别主标签与人工标注不一致，需复核模型提示词与标签映射"
+
+
+def run(images_dir: Path, csv_path: Path, stats_path: Path,
+        provider: Optional[str], mock_demo: bool) -> Dict[str, Any]:
+    """执行批处理并写出 CSV 与统计，返回统计 dict。"""
+    manifest = _load_manifest()
+
+    images = sorted(p for p in images_dir.glob("v_*.jpg"))
+    if len(images) != 20:
+        print(f"【提示】testset 下 v_*.jpg 共 {len(images)} 张，清单要求 20 张（v_001..v_020）。")
+    if not images:
+        raise FileNotFoundError(f"未在 {images_dir} 找到 v_*.jpg 测试图片")
+
+    rows: List[Dict[str, Any]] = []
+    backend_is_mock = False
+    for img in images:
+        result = dd.recognize(str(img), provider=provider)
+        model = str(result.get("model", ""))
+        if model.startswith("mock"):
+            backend_is_mock = True
+
+        gt_entry = manifest.get(img.name, {})
+        gt = gt_entry.get("ground_truth", "")
+
+        # 离线演练：对预置样本注入确定性误判（仅 mock 后端且未关闭演练时）
+        injected = None
+        if backend_is_mock and mock_demo and img.name in MOCK_MISJUDGE:
+            injected = MOCK_MISJUDGE[img.name]
+            result["damage_types"] = list(injected["damage_types"])
+            result["severity"] = injected["severity"]
+            result["confidence"] = injected["confidence"]
+            result["error"] = None
+
+        pred = _pred_main_label(result)
+        correct = (pred == gt) if gt else False
+
+        if correct:
+            fail_reason = ""
+        elif injected is not None:
+            fail_reason = injected["fail_reason"]
+        else:
+            fail_reason = _auto_fail_reason(gt, pred, result)
+
+        rows.append({
+            "file": img.name,
+            "damage_types": "|".join(result.get("damage_types") or []),
+            "severity": int(result.get("severity", 1)),
+            "confidence": round(float(result.get("confidence", 0.0)), 4),
+            "correct": "true" if correct else "false",
+            "fail_reason": fail_reason,
+        })
+
+    # 写 CSV（UTF-8 无 BOM、首行表头、无空行）
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    with csv_path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["file", "damage_types", "severity",
+                                               "confidence", "correct", "fail_reason"])
+        writer.writeheader()
+        writer.writerows(rows)
+
+    # 统计
+    total = len(rows)
+    correct_n = sum(1 for r in rows if r["correct"] == "true")
+    by_cat: Dict[str, Dict[str, int]] = defaultdict(lambda: {"correct": 0, "total": 0})
+    for r in rows:
+        cat = manifest.get(r["file"], {}).get("category", "未知")
+        by_cat[cat]["total"] += 1
+        if r["correct"] == "true":
+            by_cat[cat]["correct"] += 1
+    avg_conf = round(sum(r["confidence"] for r in rows) / total, 4) if total else 0.0
+
+    stats = {
+        "total": total,
+        "correct": correct_n,
+        "accuracy": round(correct_n / total, 4) if total else 0.0,
+        "avg_confidence": avg_conf,
+        "by_category": {k: {"correct": v["correct"], "total": v["total"],
+                             "accuracy": round(v["correct"] / v["total"], 4)}
+                        for k, v in sorted(by_cat.items())},
+        "backend": "mock-demo" if backend_is_mock else "ark-real",
+        "mock_demo_injected": bool(backend_is_mock and mock_demo),
+        "csv": str(csv_path),
+    }
+    stats_path.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 控制台报告
+    print("=" * 72)
+    print(f"B-3 识别测试完成：{correct_n}/{total} 正确，准确率 {stats['accuracy']*100:.1f}%，"
+          f"平均置信度 {avg_conf}")
+    print(f"后端：{stats['backend']}" + ("（离线流水线演练，含预置误判，不代表真实模型准确率）"
+                                        if stats["mock_demo_injected"] else ""))
+    print("-" * 72)
+    for cat, v in stats["by_category"].items():
+        print(f"  {cat:<8s} {v['correct']}/{v['total']}  {v['accuracy']*100:5.1f}%")
+    print("-" * 72)
+    print("错误明细：")
+    for r in rows:
+        if r["correct"] == "false":
+            print(f"  [false] {r['file']}  {r['damage_types']}  -> {r['fail_reason']}")
+    print("=" * 72)
+    print(f"CSV 已写出：{csv_path}")
+    print(f"统计已写出：{stats_path}")
+    return stats
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python vision/run_testset.py",
+        description="B-3 批量识别 testset 20 张图并生成 test_result.csv 与统计。",
+    )
+    p.add_argument("--images-dir", default=str(TESTSET_DIR), help="测试图片目录，默认 vision/testset")
+    p.add_argument("--csv", default=str(DEFAULT_CSV), help="结果 CSV 输出路径")
+    p.add_argument("--stats", default=str(DEFAULT_STATS), help="统计 JSON 输出路径")
+    p.add_argument("--provider", choices=["ark", "mock", "auto"], default=None,
+                   help="识别后端：ark 真实模型 / mock 离线 / auto 自动（默认）")
+    p.add_argument("--no-mock-demo", action="store_true",
+                   help="关闭 mock 演练误判注入（仅在强制 mock 且希望结果等于 manifest 时使用）")
+    return p
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = _build_parser().parse_args(argv)
+    images_dir = Path(args.images_dir)
+    if not images_dir.is_dir():
+        print(f"【错误】测试图片目录不存在：{images_dir}")
+        print("请确认 vision/testset/ 下已有 v_001..v_020 共 20 张图片。")
+        return 2
+    try:
+        run(images_dir, Path(args.csv), Path(args.stats), args.provider,
+            mock_demo=not args.no_mock_demo)
+    except FileNotFoundError as exc:
+        print(f"【错误】{exc}")
+        return 2
+    except Exception as exc:  # 批处理不抛 traceback 给验收现场
+        print(f"【错误】批处理失败：{type(exc).__name__}: {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

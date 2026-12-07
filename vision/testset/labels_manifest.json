@@ -1,0 +1,32 @@
+{
+  "version": "v1.0",
+  "updated": "2026-11-28",
+  "owner": "郭永亮(B)",
+  "note": "B-3 自建测试集人工标注真值。20 张图为 AI 生成的写实电商售后场景图（自建、已脱敏，无订单号/手机号/二维码），仅用于第1周接口联调与批处理流水线验证；第2周批量评测前替换为 Mix-ECom/AI-Generated E-Commerce Images 真实脱敏样本。mock 后端与 run_testset.py 的 correct 判定共用本文件。",
+  "enum_source": "裂痕 / 污渍 / 缺件 / 包装破损 / 无明显破损（与 A-2 standards.csv、B-2 damage_label_map.md 逐字一致）",
+  "images": {
+    "v_001.jpg": {"ground_truth": "裂痕", "damage_types": ["裂痕"], "severity": 2, "confidence": 0.94, "category": "裂痕", "scene": "手机屏幕蛛网状碎裂"},
+    "v_002.jpg": {"ground_truth": "裂痕", "damage_types": ["裂痕"], "severity": 2, "confidence": 0.91, "category": "裂痕", "scene": "陶瓷马克杯杯身纵向裂纹"},
+    "v_003.jpg": {"ground_truth": "裂痕", "damage_types": ["裂痕"], "severity": 2, "confidence": 0.90, "category": "裂痕", "scene": "玻璃花瓶颈部斜向裂纹"},
+    "v_004.jpg": {"ground_truth": "裂痕", "damage_types": ["裂痕"], "severity": 2, "confidence": 0.93, "category": "裂痕", "scene": "笔记本屏幕一角放射状碎裂"},
+    "v_005.jpg": {"ground_truth": "污渍", "damage_types": ["污渍"], "severity": 1, "confidence": 0.89, "category": "污渍", "scene": "白色T恤胸前黄褐色油渍"},
+    "v_006.jpg": {"ground_truth": "污渍", "damage_types": ["污渍"], "severity": 1, "confidence": 0.95, "category": "污渍", "scene": "浅色沙发坐垫深棕咖啡渍"},
+    "v_007.jpg": {"ground_truth": "污渍", "damage_types": ["污渍"], "severity": 1, "confidence": 0.92, "category": "污渍", "scene": "白色运动鞋鞋头泥渍灰尘"},
+    "v_008.jpg": {"ground_truth": "污渍", "damage_types": ["污渍"], "severity": 1, "confidence": 0.88, "category": "污渍", "scene": "不锈钢保温杯内壁茶渍水垢"},
+    "v_009.jpg": {"ground_truth": "缺件", "damage_types": ["缺件"], "severity": 3, "confidence": 0.93, "category": "缺件", "scene": "蓝牙耳机充电盒内仅一只耳机"},
+    "v_010.jpg": {"ground_truth": "缺件", "damage_types": ["缺件"], "severity": 3, "confidence": 0.90, "category": "缺件", "scene": "儿童玩具车缺少一个轮子"},
+    "v_011.jpg": {"ground_truth": "缺件", "damage_types": ["缺件"], "severity": 3, "confidence": 0.87, "category": "缺件", "scene": "组装书架缺少一块隔板与配件"},
+    "v_012.jpg": {"ground_truth": "缺件", "damage_types": ["缺件"], "severity": 3, "confidence": 0.85, "category": "缺件", "scene": "包装盒泡沫内衬配件槽位空置"},
+    "v_013.jpg": {"ground_truth": "包装破损", "damage_types": ["包装破损"], "severity": 3, "confidence": 0.96, "category": "包装破损", "scene": "快递纸箱压扁撕裂、胶带开裂"},
+    "v_014.jpg": {"ground_truth": "包装破损", "damage_types": ["包装破损"], "severity": 3, "confidence": 0.92, "category": "包装破损", "scene": "快递纸盒泡水软化、边角溃烂"},
+    "v_015.jpg": {"ground_truth": "包装破损", "damage_types": ["包装破损"], "severity": 3, "confidence": 0.90, "category": "包装破损", "scene": "透明塑料快递袋破口、商品外露"},
+    "v_016.jpg": {"ground_truth": "包装破损", "damage_types": ["包装破损"], "severity": 3, "confidence": 0.91, "category": "包装破损", "scene": "商品泡沫缓冲包装碎裂散落"},
+    "v_017.jpg": {"ground_truth": "无明显破损", "damage_types": ["无明显破损"], "severity": 1, "confidence": 0.97, "category": "无明显破损", "scene": "完好手机与未拆封包装盒"},
+    "v_018.jpg": {"ground_truth": "无明显破损", "damage_types": ["无明显破损"], "severity": 1, "confidence": 0.96, "category": "无明显破损", "scene": "干净完好的白色陶瓷马克杯"},
+    "v_019.jpg": {"ground_truth": "无明显破损", "damage_types": ["无明显破损"], "severity": 1, "confidence": 0.95, "category": "无明显破损", "scene": "干净完好的白色运动鞋与鞋盒"},
+    "v_020.jpg": {"ground_truth": "无明显破损", "damage_types": ["无明显破损"], "severity": 1, "confidence": 0.94, "category": "无明显破损", "scene": "方正完整、胶带平整的快递纸箱"},
+    "sample_crack.jpg": {"ground_truth": "裂痕", "damage_types": ["裂痕"], "severity": 2, "confidence": 0.94, "category": "裂痕", "scene": "样图：手机屏幕碎裂（复制自 v_001）"},
+    "sample_stain.jpg": {"ground_truth": "污渍", "damage_types": ["污渍"], "severity": 1, "confidence": 0.95, "category": "污渍", "scene": "样图：沙发咖啡渍（复制自 v_006）"},
+    "sample_package.jpg": {"ground_truth": "包装破损", "damage_types": ["包装破损"], "severity": 3, "confidence": 0.96, "category": "包装破损", "scene": "样图：压扁撕裂纸箱（复制自 v_013）"}
+  }
+}

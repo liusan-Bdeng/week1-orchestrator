@@ -1,0 +1,86 @@
+x-neo4j-client-env: &neo4j-client
+  NEO4J_URI: bolt://neo4j:7687
+  NEO4J_USER: neo4j
+  NEO4J_PASSWORD: ${NEO4J_PASSWORD:?请在 .env 设置数据库密码}
+
+x-app-image: &app-image ecommerce-graphrag-api:0.1.0
+
+services:
+  neo4j:
+    image: neo4j:5.26-community@sha256:c5fd91e41d44858ea678813fd53f8e60602e771a7656c502385247ffbcb0aec0
+    ports:
+      - "127.0.0.1:${NEO4J_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687"
+    environment:
+      NEO4J_server_directories_import: /seed
+      NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD:?请在 .env 设置数据库密码}"
+    volumes:
+      - neo4j_data:/data
+      - ../graph/week2/seed:/seed:ro
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -a bolt://localhost:7687 -u neo4j -p \"$${NEO4J_AUTH#*/}\" 'RETURN 1;' >/dev/null"]
+      interval: 10s
+      timeout: 8s
+      retries: 8
+      start_period: 30s
+  init-data:
+    image: *app-image
+    pull_policy: never
+    profiles: ["week2"]
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    environment:
+      <<: *neo4j-client
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ../graph:/app/graph:ro
+      - .:/app/deploy:ro
+      - ./logs:/app/deploy/logs
+    command: ["python", "/app/deploy/init_data.py", "--snapshot", "week2"]
+    restart: "no"
+  api:
+    image: *app-image
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    environment:
+      <<: *neo4j-client
+      PYTHONDONTWRITEBYTECODE: "1"
+      UPLOAD_DIR: /app/data/uploads
+      CHAT_WORKFLOW: ${CHAT_WORKFLOW:-orchestrator.service:chat}
+      CHAT_TRACE_ENABLED: ${CHAT_TRACE_ENABLED:-1}
+      CHAT_TOOL_MODE: ${CHAT_TOOL_MODE:-real}
+      GRAPH_SEED_VERSION: ${GRAPH_SEED_VERSION:-week2}
+      C_VISION_CACHE: ${C_VISION_CACHE:-/app/vision/cache/labels.json}
+      C_ORDERS_CSV: ${C_ORDERS_CSV:-}
+      ORDER_AS_OF: ${ORDER_AS_OF:-}
+      ARK_API_KEY: ${ARK_API_KEY:-}
+      ARK_VISION_MODEL: ${ARK_VISION_MODEL:-}
+      ARK_MODEL_ID: ${ARK_MODEL_ID:-}
+      ARK_BASE_URL: ${ARK_BASE_URL:-https://ark.cn-beijing.volces.com/api/v3}
+      VISION_PROVIDER: ${VISION_PROVIDER:-disabled}
+    volumes:
+      - ../api:/app/api:ro
+      - ../orchestrator:/app/orchestrator:ro
+      - ../common:/app/common:ro
+      - ../vision:/app/vision:ro
+      - ../eval:/app/eval:ro
+      - ../data:/app/data
+      - ../graph:/app/graph:ro
+      - ../graph/logs:/app/graph/logs
+      - ../docs:/app/docs
+      - .:/app/deploy:ro
+      - ./logs:/app/deploy/logs
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/version', timeout=2).read()"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+volumes:
+  neo4j_data:

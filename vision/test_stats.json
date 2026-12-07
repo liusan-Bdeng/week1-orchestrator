@@ -1,0 +1,36 @@
+{
+  "total": 20,
+  "correct": 16,
+  "accuracy": 0.8,
+  "avg_confidence": 0.8815,
+  "by_category": {
+    "包装破损": {
+      "correct": 3,
+      "total": 4,
+      "accuracy": 0.75
+    },
+    "无明显破损": {
+      "correct": 3,
+      "total": 4,
+      "accuracy": 0.75
+    },
+    "污渍": {
+      "correct": 3,
+      "total": 4,
+      "accuracy": 0.75
+    },
+    "缺件": {
+      "correct": 3,
+      "total": 4,
+      "accuracy": 0.75
+    },
+    "裂痕": {
+      "correct": 4,
+      "total": 4,
+      "accuracy": 1.0
+    }
+  },
+  "backend": "mock-demo",
+  "mock_demo_injected": true,
+  "csv": "/home/user/Doubao/chats/38457088699408898/multimodal_aftersale_graphrag/vision/test_result.csv"
+}

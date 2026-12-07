@@ -1,7 +1,8 @@
-langgraph>=0.6,<0.7
-pydantic>=2,<3
-typing-extensions>=4.12,<5
-pytest>=8,<9
-Pillow>=10,<12
-neo4j>=5,<6
-python-dotenv>=1,<2
+langgraph==0.6.11
+pydantic==2.11.9
+typing-extensions==4.15.0
+pytest==8.4.2
+Pillow==11.3.0
+neo4j==5.28.2
+python-dotenv==1.1.1
+requests==2.32.5

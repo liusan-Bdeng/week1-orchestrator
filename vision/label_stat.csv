@@ -1,0 +1,6 @@
+standard_enum,count,ratio,source_note
+裂痕,5,0.25,mock演练：由vision/test_result.csv的damage_types复算；真实API模式下应改从raw_json抽取原始标签
+污渍,5,0.25,mock演练：由vision/test_result.csv的damage_types复算；真实API模式下应改从raw_json抽取原始标签
+缺件,3,0.15,mock演练：由vision/test_result.csv的damage_types复算；真实API模式下应改从raw_json抽取原始标签
+包装破损,4,0.2,mock演练：由vision/test_result.csv的damage_types复算；真实API模式下应改从raw_json抽取原始标签
+无明显破损,3,0.15,mock演练：由vision/test_result.csv的damage_types复算；真实API模式下应改从raw_json抽取原始标签

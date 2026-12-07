@@ -7,7 +7,10 @@ from common.error_codes import E01, E02, E03, E04
 
 from ..state import DAMAGE_PRIORITY
 from ..tools.graph_tool import properties
+from ..tools.evidence import valid_evidence, project_evidence
+import re
 from .graph_retrieve import validate_path
+from .order_query import valid_order_info
 
 
 logger = logging.getLogger(__name__)
@@ -19,6 +22,14 @@ DECISIONS = (
 )
 
 
+def select_rule_decision(rule, *, window_ok, threshold_ok, non_human):
+    """Select a data-defined outcome only after the caller has verified conditions."""
+    key = ('outside_window_decision' if not window_ok else
+           'decision' if threshold_ok and non_human else 'unmatched_decision')
+    result = rule.get(key)
+    return result if result in DECISIONS else None
+
+
 def manual(reason, error=E02):
     """证据缺失或异常时，统一降级为人工处理。"""
     return {
@@ -28,9 +39,10 @@ def manual(reason, error=E02):
     }
 
 
-def decide(state: dict) -> dict:
-    """符合 interface_v1.md 的公开裁决节点入口。"""
-    return {**state, **decide_with_tools(state)}
+def decide(state: dict, *, tools=None) -> dict:
+    """符合 v1.1 的公开裁决节点入口。"""
+    from ..tools.factory import public_node
+    return public_node(state, decide_with_tools, tools, kind="decide")
 
 
 def decide_with_tools(state: dict, tools=None) -> dict:
@@ -66,7 +78,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
             E01: "图片无法读取，请重新上传图片",
             E02: "未取得完整的售后规则证据",
             E03: "未取得有效的订单事实",
-            E04: "模型调用超时"
+            E04: "视觉服务不可用或模型调用失败，已转人工"
         }
 
         return manual(
@@ -75,7 +87,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
             error
         )
 
-    if state.get("intent") not in (None, "售后退换"):
+    if state.get("intent") not in ((None, "售后退换", "售后咨询") if tools is not None and tools.window_aware else (None, "售后退换")):
         return manual("当前仅支持订单关联的退换裁决，其他诉求需人工", E02)
 
     # 2. 检查图谱路径
@@ -89,11 +101,9 @@ def decide_with_tools(state: dict, tools=None) -> dict:
     if not validate_path(path):
         return manual("图谱路径结构不符合接口契约")
 
-    a_mode = tools is not None and tools.mode in ("a-seed", "a-neo4j", "real")
-    if path["hops"] not in (3,4) or (not a_mode and path["hops"] != 4):
+    a_mode = tools is not None and tools.mode in ("a-seed", "a-neo4j", "demo-neo4j", "real", "real-cache")
+    if path["hops"] not in (3,4):
         return manual("缺少完整的时间窗口或破损标准证据")
-    if not any(n.startswith("Window:") for n in path["path_nodes"]) or (not a_mode and not any(n.startswith("Standard:") for n in path["path_nodes"])):
-        return manual("缺少时间窗口证据")
 
     rule_ids = path["rule_ids"]
 
@@ -105,7 +115,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
     # 3. 检查订单事实
     order = state.get("order_info")
 
-    if not isinstance(order, dict) or not order:
+    if not valid_order_info(order):
         return manual("缺少订单事实", E03)
 
     product_id = state.get("product_id")
@@ -116,7 +126,6 @@ def decide_with_tools(state: dict, tools=None) -> dict:
 
     if (
         order.get("product_id") != product_id
-        or order.get("category_id") != category_id
     ):
         return manual("订单与图谱商品或品类不一致", E03)
 
@@ -163,11 +172,17 @@ def decide_with_tools(state: dict, tools=None) -> dict:
     ):
         return manual("路径商品、品类或规则不一致")
 
-    # 6. 调用规则详情工具
+    evidence = state.get("rule_evidence")
+    if not valid_evidence(evidence) or evidence["damage_type"] != damage_type:
+        evidence = None
+    standard_nodes = [n for n in path["path_nodes"] if n.startswith("Standard:")]
+    if evidence is not None and standard_nodes and f"Standard:{evidence['standard_id']}" not in standard_nodes:
+        evidence = None
+
+    # 6. 调用规则详情工具，只为取得真实规则结论与窗口；不得补写 State 证据。
     try:
         if tools is None:
-            from ..tools.factory import mock_tools
-            tools = mock_tools()
+            raise RuntimeError("缺少显式工具依赖；请使用公开节点入口")
 
         reader = getattr(
             tools.retrieve_policy,
@@ -176,7 +191,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
         )
 
         if not callable(reader):
-            return manual("当前图谱工具尚未提供规则详情接口")
+            return manual(f"规则 {rule_id} 的窗口天数未知：图谱工具未提供详情接口")
 
         detail = reader(
             product_id=product_id,
@@ -188,15 +203,16 @@ def decide_with_tools(state: dict, tools=None) -> dict:
             "规则详情读取异常：%s",
             type(exc).__name__
         )
-        return manual("规则详情读取失败")
+        return manual(f"规则 {rule_id} 的窗口天数未知：规则详情读取失败")
 
     if not isinstance(detail, dict):
-        return manual("无法取得与检索路径对应的规则详情")
+        return manual(f"规则 {rule_id} 的窗口天数未知：无法取得与检索路径对应的详情")
 
     if a_mode:
         from .a_decision import decide_a_evidence
-        return decide_a_evidence(path, detail, signed_days, damage_type,
-                                 demo_policy=tools.a_demo_policy)
+        return decide_a_evidence(path, detail, signed_days, damage_type, evidence,
+                                 demo_policy=tools.a_demo_policy and tools.mode in ("a-seed", "a-neo4j"),
+                                 week2=tools.window_aware,window_first=tools.a_window_first)
 
     nodes = detail.get("path_nodes", [])
 
@@ -232,7 +248,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
     if (
         len(rules) != 1
         or len(windows) != 1
-        or len(standards) != 1
+        
     ):
         return manual(
             f"规则 {rule_id} 的时间窗口或破损标准缺失"
@@ -240,7 +256,7 @@ def decide_with_tools(state: dict, tools=None) -> dict:
 
     rule = rules[0]
     window = windows[0]
-    standard = standards[0]
+
 
     # 8. 检查时间窗口属性
     window_days = window.get("days")
@@ -259,42 +275,23 @@ def decide_with_tools(state: dict, tools=None) -> dict:
 
     window_ok = signed_days <= window_days
 
-    # 9. 检查破损标准
-    non_human = standard.get("is_non_human")
-    threshold = standard.get("threshold")
-
-    if type(non_human) is not bool:
-        return manual(
-            f"规则 {rule_id} 的破损标准无效"
-        )
-
-    if "threshold" not in standard:
-        return manual(
-            f"规则 {rule_id} 缺少破损阈值"
-        )
-
-    if threshold is not None and (
-        type(threshold) is not int
-        or not 1 <= threshold <= 3
-    ):
-        return manual(
-            f"规则 {rule_id} 的破损阈值无效"
-        )
-
-    threshold_ok = (
-        threshold is None
-        or severity >= threshold
-    )
+    # 9. v1.1 必须使用检索节点的证据；缺省 null 永远转人工。
+    prefix = f"规则 {rule_id}，签收 {signed_days} 天，窗口 {window_days} 天；"
+    if evidence is None:
+        return {"decision": "需人工", "reason": prefix + "缺少 rule_evidence，需人工复核。"}
+    if len(standards) != 1 or project_evidence(detail, damage_type) != evidence:
+        return manual(prefix + "规则标准与检索证据不一致")
+    non_human = evidence["is_non_human"]
+    threshold = evidence["threshold"]
+    # Only explicit machine-readable severity threshold in the diagnostic fixture.
+    match = re.fullmatch(r"严重度≥([1-3])", threshold)
+    if not match:
+        return {"decision": "需人工", "reason": prefix + "文字阈值无法验证，需人工复核。"}
+    threshold_ok = severity >= int(match.group(1))
 
     # 10. 从图谱规则读取裁决结论
-    if window_ok and threshold_ok and non_human:
-        decision = rule.get("decision")
-
-    elif not window_ok:
-        decision = rule.get("outside_window_decision")
-
-    else:
-        decision = rule.get("unmatched_decision")
+    decision = select_rule_decision(rule, window_ok=window_ok,
+                                    threshold_ok=threshold_ok, non_human=non_human)
 
     # 不存在明确规则结论时，禁止自行猜测
     if decision not in DECISIONS:

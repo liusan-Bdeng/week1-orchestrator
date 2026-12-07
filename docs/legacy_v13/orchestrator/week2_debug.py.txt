@@ -1,0 +1,37 @@
+"""20 independent A order/B testset diagnostic calls; not D gold evaluation."""
+import argparse, csv, json
+from dataclasses import replace
+from pathlib import Path
+from .tools.factory import W2_SEED, ROOT, a_seed_tools
+from .tools.vision_tool import load_recognizer
+from .graph import build_graph, offline_invoke
+from .state import initial_state, STATE_FIELDS, NODE_ORDER
+from .replay import read_runs, replay_once
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--as-of',default='2026-11-28');p.add_argument('--out',default='logs/w2_local');p.add_argument('--offline-diagnostic',action='store_true');p.add_argument('--a-demo-policy',action='store_true');p.add_argument('--a-window-first',action='store_true');a=p.parse_args(argv)
+    out=Path(a.out);out.mkdir(parents=True,exist_ok=True);trace=out/'trace_sample.jsonl';trace.write_text('',encoding='utf-8')
+    tools=replace(a_seed_tools(as_of=a.as_of,seed_dir=W2_SEED,a_demo_policy=a.a_demo_policy,a_window_first=a.a_window_first),recognize=load_recognizer(live=False),mode='a-seed')
+    orders=list(tools.lookup_order.orders.values()); images=sorted((ROOT/'vision/testset').glob('v_*.jpg'))
+    if len(orders)!=10 or len(images)!=20: raise ValueError('A 10 orders / B 20 testset images required')
+    app=None if a.offline_diagnostic else build_graph(tools,trace)
+    if app: (out/'workflow.mmd').write_text(app.get_graph().draw_mermaid(),encoding='utf-8')
+    results=[]; summary=[]
+    for i,img in enumerate(images):
+        order=orders[i%len(orders)]; oid=order['order_id'];tid=f'c_w2_debug_{i+1:03d}'
+        state=initial_state(tid,f'订单号 {oid}，申请退换',str(img))
+        run=offline_invoke(state,tools,trace,with_trace=True) if a.offline_diagnostic else app.invoke_with_trace(state)
+        s=run.state; assert set(s)==STATE_FIELDS and [x['node'] for x in run.trace]==list(NODE_ORDER)
+        assert not s['error'] or s['decision']=='需人工'
+        row={'task_id':tid,'image':img.name,'order_id':oid,'product_id':s['product_id'],'decision':s['decision'],'hops':s['hops'],'rule_ids':s['rule_ids'],'rule_evidence':s['rule_evidence'],'order_info':s['order_info'],'reason':s['reason'],'error':s['error'],'run_id':run.run_id,'model':(s.get('image_result') or {}).get('model')}
+        results.append(row);summary.append({'task_id':tid,'run_id':run.run_id,'engine':run.engine,'tool_mode':tools.mode,'a_demo_policy':a.a_demo_policy,'a_window_first':a.a_window_first,'as_of':a.as_of,'total_ms':run.total_ms,'node_sum_ms':sum(x['duration_ms'] for x in run.trace)})
+        print(tid,img.name,oid,s['decision'],s['hops'],s['error'])
+    grouped=read_runs(trace); replay=[]
+    for rows in grouped.values():
+        a1,_=replay_once(rows);a2,_=replay_once(rows);assert a1==a2
+        replay.append({'task_id':rows[0]['task_id'],'run_id':rows[0]['run_id'],'replay_1_sha256':a1,'replay_2_sha256':a2,'status':'PASS'})
+    status={'scope':'C diagnostic: A W2 CSV + B mock testset; no D gold; not C2-5 acceptance','engine':summary[0]['engine'],'task_count':len(results),'trace_lines':sum(map(len,grouped.values())),'replay_pass':len(replay),'error_count':sum(bool(x['error']) for x in results),'policy':'A/D label-level demo' if a.a_demo_policy else ('A window-first diagnostic; strict in-window' if a.a_window_first else 'strict v1.1 + A threshold/cause review')}
+    for name,value in [('results.json',results),('run_summary.json',summary),('replay_results.json',replay),('summary.json',status)]: (out/name).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+    print(json.dumps(status,ensure_ascii=False));return 0
+if __name__=='__main__':raise SystemExit(main())

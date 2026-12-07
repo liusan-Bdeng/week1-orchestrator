@@ -1,0 +1,11 @@
+product_id,name,category_id,brand,price
+P001,星海 X1 5G 手机,C_MOBILE,星海,3999.00
+P002,星海 X1 Pro 手机,C_MOBILE,星海,5299.00
+P003,沁风 1.5 匹变频空调,C_APPLIANCE,沁风,2699.00
+P004,沁风 10 公斤滚筒洗衣机,C_APPLIANCE,沁风,2199.00
+P005,轻岚 连帽卫衣,C_APPAREL,轻岚,299.00
+P006,轻岚 三防夹克,C_APPAREL,轻岚,599.00
+P007,云舟 14 轻薄本,C_DIGITAL,云舟,4599.00
+P008,云舟 Air 平板,C_DIGITAL,云舟,2399.00
+P009,鲜屿 车厘子礼盒,C_FRESH,鲜屿,259.00
+P010,鲜屿 大闸蟹礼券,C_FRESH,鲜屿,699.00

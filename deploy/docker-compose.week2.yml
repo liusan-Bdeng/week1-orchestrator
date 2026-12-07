@@ -1,0 +1,5 @@
+services:
+  api:
+    depends_on:
+      init-data:
+        condition: service_completed_successfully

@@ -1,0 +1,92 @@
+"""New v1.1 regression: native and legacy A evidence, strict order, model and trace."""
+from dataclasses import replace
+from copy import deepcopy
+import pytest
+from common.error_codes import E01,E02,E03,E04
+from orchestrator.graph import offline_invoke
+from orchestrator.state import initial_state,STATE_FIELDS
+from orchestrator.nodes.graph_retrieve import graph_retrieve_with_tools,validate_path
+from orchestrator.nodes.decide import decide_with_tools
+from orchestrator.nodes.order_query import valid_order_info,order_query_with_tools
+from orchestrator.nodes.image_understand import valid_model
+from orchestrator.tools.factory import a_seed_tools,A_SEED,FIXTURES
+from orchestrator.tools.graph_tool import select_a_path,validate_a_path
+from orchestrator.tools.evidence import valid_evidence
+from orchestrator.trace import sha
+from orchestrator.replay import read_runs,replay_once
+
+DATE='2026-11-28'
+
+def state():
+    return initial_state('v11-test','订单号 O20261125001，商品编号 P001，申请退换',str(FIXTURES/'images/crack.png'))
+
+def tools(): return a_seed_tools(as_of=DATE,a_demo_policy=True)
+
+def test_exact_state_and_evidence(tmp_path):
+    trace=tmp_path/'trace.jsonl'
+    run=offline_invoke(state(),tools(),trace,with_trace=True)
+    assert set(run.state)==STATE_FIELDS and len(STATE_FIELDS)==16
+    e=run.state['rule_evidence']
+    assert e=={'standard_id':'S_R1_crack','damage_type':'裂痕','is_non_human':True,'threshold':'长度≥5mm 或影响显示'}
+    assert len(run.state['path_nodes'])==run.state['hops']+1
+    assert len(run.state['path_rels'])==run.state['hops']
+    assert run.trace[2]['output_digest']['rule_evidence']==e
+    rows=next(iter(read_runs(trace).values())); assert replay_once(rows)[0]==replay_once(rows)[0]==sha(run.state)
+
+@pytest.mark.parametrize('value',[None,{}, {'standard_id':'S_R1_crack','damage_type':'裂痕','is_non_human':'true','threshold':'原文'}, {'standard_id':'S_R1_crack','damage_type':'裂痕','is_non_human':True,'threshold':2}, {'standard_id':'S_R1_stain','damage_type':'污渍','is_non_human':True,'threshold':'原文'}])
+def test_null_or_bad_evidence_cannot_automate(value):
+    s=offline_invoke(state(),tools());s['rule_evidence']=value
+    out=decide_with_tools(s,tools())
+    assert out['decision']=='需人工' and 'R1' in out['reason'] and '窗口 7 天' in out['reason']
+    assert 'rule_evidence' not in out
+
+@pytest.mark.parametrize('native',[False,True])
+def test_four_fields_or_explicit_null_pass_through(native):
+    t=tools();row=t.retrieve_policy(product_id='P001',damage_type='裂痕').path
+    evidence=row.pop('rule_evidence')
+    if native: row['rule_evidence']=None
+    s={'product_id':'P001','image_result':{'damage_types':['裂痕']}}
+    out=graph_retrieve_with_tools(s,replace(t,retrieve_policy=lambda **_:deepcopy(row)))
+    assert out['rule_evidence'] is None and out['hops']==4 and out['rule_ids']==['R1'] and out.get('error') is None
+    row['rule_evidence']=evidence
+    out=graph_retrieve_with_tools(s,replace(t,retrieve_policy=lambda **_:deepcopy(row)))
+    assert out['rule_evidence']==evidence and out['path_nodes']==row['path_nodes']
+
+@pytest.mark.parametrize('code',[E01,E02,E03,E04])
+def test_any_error_dominates_even_valid_evidence(code):
+    s=offline_invoke(state(),tools());s['error']=code
+    assert decide_with_tools(s,tools())['decision']=='需人工'
+    assert decide_with_tools(s,tools())['error']==code
+
+@pytest.mark.parametrize('pay',[None,'','2026-11-01','2026-11-01T12:00:00',-1])
+def test_strict_payment_time(pay):
+    s=offline_invoke(state(),tools());order={**s['order_info'],'pay_time':pay}
+    assert not valid_order_info(order)
+    out=order_query_with_tools(s,replace(tools(),lookup_order=lambda _:order))
+    assert out=={'order_info':None,'error':E03}
+
+def test_original_orders_are_not_fabricated():
+    run=offline_invoke(state(),a_seed_tools(as_of=DATE,orders=A_SEED/'orders.csv',a_demo_policy=True))
+    assert run['order_info'] is None and run['error']==E03 and run['decision']=='需人工'
+
+def test_product_only_unique_order():
+    s=state();s.update(query='商品编号 P001，申请退换',product_id='P001')
+    out=order_query_with_tools(s,tools());assert out['order_info']['product_id']=='P001'
+
+@pytest.mark.parametrize('model,ok',[('doubao-vision-1.5',True),('mock-fixture-v1',True),('vision',False),('ep-20261101-12345',False),('doubao-1.5-vision-pro-32k',False)])
+def test_model_format(model,ok): assert valid_model(model)==ok
+
+def test_native_standard_only_three_hops():
+    t=tools();row=t.retrieve_policy(product_id='P001',damage_type='裂痕').path
+    row['path_nodes'].pop(3);row['path_rels'].pop(2);row['hops']=3
+    assert validate_a_path(row,'P001') and validate_path(row)
+    assert select_a_path({1:[],2:[row],3:[row]},'P001')==row
+    out=graph_retrieve_with_tools({'product_id':'P001','image_result':{'damage_types':['裂痕']}},replace(t,retrieve_policy=lambda **_:row))
+    assert out['hops']==3 and out['rule_evidence']==row['rule_evidence']
+
+def test_multi_standard_order_is_deterministic():
+    t=tools();a=t.retrieve_policy(product_id='P001',damage_type='裂痕').path;b=t.retrieve_policy(product_id='P001',damage_type='缺件').path
+    window={k:v for k,v in a.items() if k!='rule_evidence'};window={**window,'hops':3,'path_nodes':window['path_nodes'][:4],'path_rels':window['path_rels'][:3]}
+    for candidates in ([a,b],[b,a]):
+        out=select_a_path({1:[window],2:candidates,3:candidates},'P001')
+        assert out['rule_evidence']['damage_type']=='缺件' # lexicographic sort per §8.1, not visual priority

@@ -1,0 +1,12 @@
+**
+!api/
+!api/*.py
+!api/docs_live.html
+!api/requirements.txt
+!api/constraints-linux.txt
+!common/
+!common/*.py
+!orchestrator/
+!orchestrator/**
+**/__pycache__/
+**/*.pyc

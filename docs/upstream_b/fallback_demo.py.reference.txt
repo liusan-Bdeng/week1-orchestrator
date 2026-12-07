@@ -1,0 +1,242 @@
+# -*- coding: utf-8 -*-
+"""B2-4 感知节点降级与异常回归（经 image_understand 节点入口，可复现演示）。
+
+对应《第二周分工与交付清单》B2-4 与验收要点 G10②：
+    覆盖四个场景：
+      ① 图片不可读（坏路径 / 坏 base64）        -> error=E01
+      ② API 超时（>30s）                        -> error=E04
+      ③ 额度不足 / 429 限流                     -> error=E04
+      ④ 模型返回非法 JSON（截断报文）            -> error=E04
+    回归口径：
+      * 降级后仍是固定七字段结构，damage_types=["需人工"]，error=E01/E04，不抛异常中断链路；
+      * 演示经编排节点 ``orchestrator/nodes/image_understand.py`` 入口：节点返回只含
+        ``image_result`` 一个键，不修改 state 中 query / decision / rule_ids 等他人字段；
+      * 脚本一次跑完所有场景并正常退出（退出码 0）；错误码来自 D-1 错误码表，不自行造码。
+
+实现方式：用 unittest.mock 替换 ``damage_detector._call_ark`` 制造超时 / 429 / 截断响应，
+不依赖真实 API Key、不发起真实网络请求，任何机器可复跑；E01 场景走真实文件不存在路径。
+
+用法：
+    python vision/fallback_demo.py                  # 依次演示坏图 / 超时 / 429 / 非法 JSON
+    python vision/fallback_demo.py --scene e01
+    python vision/fallback_demo.py --scene timeout
+    python vision/fallback_demo.py --help
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import copy
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "orchestrator" / "nodes"))
+
+import damage_detector as dd  # noqa: E402
+from image_understand import image_understand, NODE_OUTPUT_KEYS  # noqa: E402
+
+SAMPLE_IMAGE = HERE / "samples" / "sample_crack.jpg"
+BAD_IMAGE = HERE / "samples" / "not_exist_image.jpg"
+LOG_DIR = HERE / "fallback_logs"
+
+REQUIRED_FIELDS = ["image_id", "damage_types", "severity", "confidence",
+                   "bbox", "model", "raw_json"]
+
+# 各场景的预期用户可见结论（话术为感知侧建议，最终以接口契约冻结话术为准）
+USER_FACING_TEXT: Dict[str, str] = {
+    "e01": "图片无法读取或格式不支持（E01），请重新上传清晰的 JPG/PNG 照片后再提交。",
+    "timeout": "图片识别服务响应超时（>30s），已自动重试 1 次仍未成功；已为您转人工复核，"
+               "请稍后重试或重新上传更清晰的照片。（error=E04）",
+    "quota": "当前图片识别服务繁忙或额度不足（HTTP 429），已自动降级为人工复核；"
+             "您的售后申请已记录，客服将尽快结合原图处理。（error=E04）",
+    "invalid_json": "视觉模型返回内容解析失败（报文被截断/非法 JSON），为避免误判已转人工复核，"
+                    "请客服结合原图确认破损类型。（error=E04）",
+}
+
+SCENE_TITLE = {
+    "e01": "场景 1/4：图片不可读（E01）",
+    "timeout": "场景 2/4：API 超时（>30s，E04）",
+    "quota": "场景 3/4：额度不足 / 429 限流（E04）",
+    "invalid_json": "场景 4/4：返回非法 JSON / 截断报文（E04）",
+}
+
+# 哨兵字段：节点不得读取之外写入；用于回归“不改他人字段”
+SENTINEL_FIELDS = ("query", "decision", "rule_ids")
+
+
+def _make_state(image_path: Optional[str], image_b64: Optional[str]) -> Dict[str, Any]:
+    return {
+        "task_id": "fallback_demo",
+        "query": "SENTINEL_QUERY",
+        "decision": "SENTINEL_DECISION",
+        "rule_ids": ["SENTINEL_RULE"],
+        "image_path": image_path,
+        "image_base64": image_b64,
+        "use_cache": False,  # 降级回归不走 B2-3 缓存，避免缓存命中掩盖异常路径
+    }
+
+
+def _check_schema(result: Dict[str, Any], expect_code: str) -> None:
+    """校验降级结果与正常输出同 schema；不满足直接抛 AssertionError。"""
+    missing = [k for k in REQUIRED_FIELDS if k not in result]
+    assert not missing, f"降级输出缺少字段：{missing}"
+    assert result.get("damage_types") == ["需人工"], \
+        f"降级 damage_types 必须为 ['需人工']，实际：{result.get('damage_types')}"
+    assert result.get("error") == expect_code, f"error 应为 {expect_code}，实际：{result.get('error')}"
+    assert isinstance(result.get("severity"), int) and 1 <= result["severity"] <= 3
+    assert isinstance(result.get("confidence"), float) and 0.0 <= result["confidence"] <= 1.0
+    assert isinstance(result.get("bbox"), list)
+    assert isinstance(result.get("model"), str) and result["model"], "model 字段不能为空"
+    print("  [schema 校验通过] 七字段齐全，damage_types=['需人工']，"
+          f"error={result['error']}，model={result['model']}，与正常输出同 schema。")
+
+
+def _check_node_contract(state_before: Dict[str, Any], state_after: Dict[str, Any],
+                        out: Dict[str, Any]) -> None:
+    """校验节点契约：返回只含 image_result；未改写 state 哨兵字段。"""
+    unexpected = [k for k in out.keys() if k not in NODE_OUTPUT_KEYS]
+    assert not unexpected, f"节点返回了非 image_result 键：{unexpected}"
+    assert set(out.keys()) == {"image_result"}, f"节点输出键集合应为 {{image_result}}，实际：{list(out.keys())}"
+    for field in SENTINEL_FIELDS:
+        assert state_before[field] == state_after[field], f"节点改写了他人字段 {field}"
+    print("  [节点契约校验通过] 返回仅含 image_result；未写入 query/decision/rule_ids。")
+
+
+def _mock_prepare_image_b64(image_path: Path):
+    """绕过 Pillow：标准库读图字节并 base64；降级路径不使用 w/h，签名与真实函数一致。"""
+    p = Path(image_path)
+    if not p.exists():
+        raise FileNotFoundError(f"图片不存在：{p}")
+    raw = p.read_bytes()
+    data_url = "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
+    return data_url, 0, 0
+
+
+def _run_scene(scene: str) -> Dict[str, Any]:
+    """经 image_understand 节点运行单个降级场景，返回 image_result。"""
+    print("=" * 78)
+    print(SCENE_TITLE[scene])
+    print("-" * 78)
+
+    if scene == "e01":
+        state = _make_state(image_path=str(BAD_IMAGE), image_b64=None)
+        print(f"[输入] 图片路径：{BAD_IMAGE}（文件不存在）；节点 use_cache=False；不发起网络请求")
+        state_before = copy.deepcopy(state)
+        out = image_understand(state, cache=None, provider="mock")
+        result = out["image_result"]
+        _check_node_contract(state_before, state, out)
+        _check_schema(result, "E01")
+    else:
+        state = _make_state(image_path=str(SAMPLE_IMAGE), image_b64=None)
+        print(f"[输入] 图片：{SAMPLE_IMAGE.name}；后端 ark（unittest.mock 替换 _call_ark，不发网络）")
+
+        if scene == "timeout":
+            try:
+                import requests
+                fake_exc = requests.exceptions.Timeout(
+                    "simulated read timeout after 30s (requests.exceptions.Timeout)")
+            except ImportError:
+                fake_exc = TimeoutError("simulated read timeout after 30s (built-in TimeoutError)")
+            print("[实际返回片段] 模拟异常：read timed out (>30s)，重试 1 次后仍超时")
+            patch_call = mock.patch.object(dd, "_call_ark", side_effect=fake_exc)
+        elif scene == "quota":
+            fake_exc = RuntimeError(
+                'HTTP 429: {"error":{"code":"RateLimitExceeded","message":"image model quota exceeded"}}')
+            print("[实际返回片段] HTTP 429：RateLimitExceeded / quota exceeded，重试 1 次仍 429")
+            patch_call = mock.patch.object(dd, "_call_ark", side_effect=fake_exc)
+        elif scene == "invalid_json":
+            truncated = '{"choices":[{"message":{"content":"{\\"damage_types\\":[\\"裂痕\\",\\"污渍'
+            print(f"[实际返回片段] 模型响应报文被截断（非法 JSON）：{truncated}...")
+            patch_call = mock.patch.object(
+                dd, "_call_ark", return_value=(truncated, "doubao-vision-pro-1.5"))
+        else:
+            raise ValueError(f"未知场景：{scene}")
+
+        state_before = copy.deepcopy(state)
+        with mock.patch.object(dd, "_prepare_image_b64", side_effect=_mock_prepare_image_b64), patch_call:
+            out = image_understand(state, cache=None, provider="ark")
+        result = out["image_result"]
+        _check_node_contract(state_before, state, out)
+        _check_schema(result, "E04")
+
+    print("[降级输出 image_result]")
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(f"[预期用户可见结论] {USER_FACING_TEXT[scene]}")
+    # 链路继续：节点降级未中断，编排层据 error 转“需人工”；感知节点不做业务裁决
+    print("[链路影响] 节点未抛异常、未中断链路；编排层可据 error 非空转“需人工”并继续轨迹记录。")
+    return result
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="python vision/fallback_demo.py",
+        description="B2-4 感知节点降级回归：坏图 E01 / 超时 / 429 / 非法 JSON E04（经节点入口）。",
+    )
+    p.add_argument("--scene", choices=["all", "e01", "timeout", "quota", "invalid_json"],
+                   default="all", help="演示场景，默认 all=依次演示 4 个场景")
+    return p
+
+
+class _Tee:
+    """把 stdout 同时写入控制台与日志文件。"""
+
+    def __init__(self, *streams: Any) -> None:
+        self.streams = streams
+
+    def write(self, data: str) -> None:
+        for stream in self.streams:
+            stream.write(data)
+
+    def flush(self) -> None:
+        for stream in self.streams:
+            try:
+                stream.flush()
+            except Exception:
+                pass
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    args = _build_parser().parse_args(argv)
+    try:
+        import PIL  # noqa: F401
+    except ImportError:
+        print("【提示】当前环境未安装 Pillow/requests；B2-4 降级演示使用标准库模拟，可正常运行。")
+        print("       若要运行真实识别或批量测试，请先执行：python -m pip install -r vision/requirements.txt")
+        print("-" * 78)
+
+    scenes = ["e01", "timeout", "quota", "invalid_json"] if args.scene == "all" else [args.scene]
+
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOG_DIR / f"fallback_demo_{time.strftime('%Y%m%d_%H%M%S')}.log"
+    exit_code = 0
+    with log_path.open("w", encoding="utf-8") as logf:
+        with contextlib.redirect_stdout(_Tee(sys.stdout, logf)):
+            try:
+                print("B2-4 感知节点降级与异常回归（经 image_understand 节点；mock 造异常，不依赖真实 Key）")
+                print(f"运行时间：{time.strftime('%Y-%m-%d %H:%M:%S')}")
+                for sc in scenes:
+                    _run_scene(sc)
+                print("=" * 78)
+                print(f"全部 {len(scenes)} 个场景回归完成：降级输出与正常同 schema，节点未抛异常、未中断链路，正常退出。")
+                print("说明：错误码 E01/E04 来自 D-1 错误码表（docs/interface_v1.md 冻结后逐字对齐），不自行造码。")
+            except AssertionError as exc:
+                print(f"[回归失败] 校验未通过：{exc}")
+                exit_code = 1
+            except Exception as exc:  # 演示脚本本身也不抛 traceback 给验收现场
+                print(f"[回归失败] {type(exc).__name__}: {exc}")
+                exit_code = 1
+    print(f"[日志已保存] {log_path}")
+    return exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

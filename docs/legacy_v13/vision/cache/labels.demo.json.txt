@@ -1,0 +1,527 @@
+{
+  "meta": {
+    "version": "v1.0",
+    "updated": "2026-12-05T13:31:10+08:00",
+    "owner": "郭永亮(B)",
+    "module": "vision",
+    "purpose": "B2-3 评测图批量预生成标签缓存；跑批与离线评测只读缓存，不实时调模型",
+    "key_rule": "key=图片文件名（如 t_001.jpg）；image_result 字段与 recognize 返回完全一致",
+    "result_fields": [
+      "image_id",
+      "damage_types",
+      "severity",
+      "confidence",
+      "bbox",
+      "model",
+      "raw_json",
+      "error"
+    ],
+    "enum_source": "裂痕 / 污渍 / 缺件 / 包装破损 / 无明显破损（与 A-2 standards.csv、D-3 gold_conditions 逐字一致）",
+    "model_field_format": "vendor-model-version（定义见 docs/model_field_spec.md，供接口契约 v1.1 并入）",
+    "note": "离线演练缓存：评测图 eval/images/t_001..t_020 与 eval/tasks.json 由 D2-1 交付后，运行 python vision/build_cache.py --provider auto 重新生成；missing 条目表示评测图缺失，跑批汇总须显式标缺。",
+    "count": 20,
+    "missing_count": 0
+  },
+  "items": {
+    "t_001.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_001",
+        "damage_types": [
+          "裂痕"
+        ],
+        "severity": 2,
+        "confidence": 0.94,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_001.jpg\", \"damage_types\": [\"裂痕\"], \"severity\": 2, \"confidence\": 0.94, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_001.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_002.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_002",
+        "damage_types": [
+          "裂痕"
+        ],
+        "severity": 2,
+        "confidence": 0.91,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_002.jpg\", \"damage_types\": [\"裂痕\"], \"severity\": 2, \"confidence\": 0.91, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_002.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_003.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_003",
+        "damage_types": [
+          "裂痕"
+        ],
+        "severity": 2,
+        "confidence": 0.9,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_003.jpg\", \"damage_types\": [\"裂痕\"], \"severity\": 2, \"confidence\": 0.9, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_003.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_004.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_004",
+        "damage_types": [
+          "裂痕"
+        ],
+        "severity": 2,
+        "confidence": 0.93,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_004.jpg\", \"damage_types\": [\"裂痕\"], \"severity\": 2, \"confidence\": 0.93, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_004.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_005.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_005",
+        "damage_types": [
+          "污渍"
+        ],
+        "severity": 1,
+        "confidence": 0.89,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_005.jpg\", \"damage_types\": [\"污渍\"], \"severity\": 1, \"confidence\": 0.89, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_005.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_006.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_006",
+        "damage_types": [
+          "污渍"
+        ],
+        "severity": 1,
+        "confidence": 0.95,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_006.jpg\", \"damage_types\": [\"污渍\"], \"severity\": 1, \"confidence\": 0.95, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_006.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_007.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_007",
+        "damage_types": [
+          "污渍"
+        ],
+        "severity": 1,
+        "confidence": 0.92,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_007.jpg\", \"damage_types\": [\"污渍\"], \"severity\": 1, \"confidence\": 0.92, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_007.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_008.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_008",
+        "damage_types": [
+          "污渍"
+        ],
+        "severity": 1,
+        "confidence": 0.88,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_008.jpg\", \"damage_types\": [\"污渍\"], \"severity\": 1, \"confidence\": 0.88, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_008.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_009.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:09+08:00",
+      "image_result": {
+        "image_id": "t_009",
+        "damage_types": [
+          "缺件"
+        ],
+        "severity": 3,
+        "confidence": 0.93,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_009.jpg\", \"damage_types\": [\"缺件\"], \"severity\": 3, \"confidence\": 0.93, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_009.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_010.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_010",
+        "damage_types": [
+          "缺件"
+        ],
+        "severity": 3,
+        "confidence": 0.9,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_010.jpg\", \"damage_types\": [\"缺件\"], \"severity\": 3, \"confidence\": 0.9, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_010.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_011.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_011",
+        "damage_types": [
+          "缺件"
+        ],
+        "severity": 3,
+        "confidence": 0.87,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_011.jpg\", \"damage_types\": [\"缺件\"], \"severity\": 3, \"confidence\": 0.87, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_011.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_012.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_012",
+        "damage_types": [
+          "缺件"
+        ],
+        "severity": 3,
+        "confidence": 0.85,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_012.jpg\", \"damage_types\": [\"缺件\"], \"severity\": 3, \"confidence\": 0.85, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_012.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_013.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_013",
+        "damage_types": [
+          "包装破损"
+        ],
+        "severity": 3,
+        "confidence": 0.96,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_013.jpg\", \"damage_types\": [\"包装破损\"], \"severity\": 3, \"confidence\": 0.96, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_013.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_014.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_014",
+        "damage_types": [
+          "包装破损"
+        ],
+        "severity": 3,
+        "confidence": 0.92,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_014.jpg\", \"damage_types\": [\"包装破损\"], \"severity\": 3, \"confidence\": 0.92, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_014.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_015.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_015",
+        "damage_types": [
+          "包装破损"
+        ],
+        "severity": 3,
+        "confidence": 0.9,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_015.jpg\", \"damage_types\": [\"包装破损\"], \"severity\": 3, \"confidence\": 0.9, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_015.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_016.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_016",
+        "damage_types": [
+          "包装破损"
+        ],
+        "severity": 3,
+        "confidence": 0.91,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_016.jpg\", \"damage_types\": [\"包装破损\"], \"severity\": 3, \"confidence\": 0.91, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_016.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_017.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_017",
+        "damage_types": [
+          "无明显破损"
+        ],
+        "severity": 1,
+        "confidence": 0.97,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_017.jpg\", \"damage_types\": [\"无明显破损\"], \"severity\": 1, \"confidence\": 0.97, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_017.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_018.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_018",
+        "damage_types": [
+          "无明显破损"
+        ],
+        "severity": 1,
+        "confidence": 0.96,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_018.jpg\", \"damage_types\": [\"无明显破损\"], \"severity\": 1, \"confidence\": 0.96, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_018.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_019.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_019",
+        "damage_types": [
+          "无明显破损"
+        ],
+        "severity": 1,
+        "confidence": 0.95,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_019.jpg\", \"damage_types\": [\"无明显破损\"], \"severity\": 1, \"confidence\": 0.95, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_019.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    },
+    "t_020.jpg": {
+      "status": "ok",
+      "source": "mock-demo",
+      "cached_at": "2026-12-05T13:31:10+08:00",
+      "image_result": {
+        "image_id": "t_020",
+        "damage_types": [
+          "无明显破损"
+        ],
+        "severity": 1,
+        "confidence": 0.94,
+        "bbox": [
+          [
+            354,
+            266,
+            1418,
+            1064
+          ]
+        ],
+        "model": "mock-deterministic-1.0",
+        "raw_json": "{\"provider\": \"mock\", \"image\": \"v_020.jpg\", \"damage_types\": [\"无明显破损\"], \"severity\": 1, \"confidence\": 0.94, \"bbox\": [[354, 266, 1418, 1064]]}",
+        "error": null
+      },
+      "note": "演示映射：离线演练期以 v_020.jpg 占位；D2-1 评测图与 tasks.json 到位后，重跑 python vision/build_cache.py 覆盖本条目。"
+    }
+  }
+}

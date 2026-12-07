@@ -6,6 +6,7 @@ import logging
 from common.error_codes import E02
 
 from ..state import DAMAGE_PRIORITY
+from ..tools.evidence import valid_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -18,12 +19,13 @@ def empty_result():
         "hops": 0,
         "rule_ids": [],
         "category_id": None,
+        "rule_evidence": None,
         "error": E02
     }
 
 
 def validate_path(row):
-    """检查 A-3 图谱检索返回的四字段是否符合 v1.0 契约。"""
+    """检查 A-3 图谱检索返回的四字段及可选证据是否符合 v1.1 契约。"""
 
     required_keys = {
         "path_nodes",
@@ -35,7 +37,7 @@ def validate_path(row):
     if not isinstance(row, dict):
         return False
 
-    if set(row.keys()) != required_keys:
+    if not required_keys <= set(row) or set(row) - required_keys - {"rule_evidence", "category_id"}:
         return False
 
     # 三个列表均必须为字符串数组
@@ -82,9 +84,10 @@ def validate_path(row):
     return True
 
 
-def graph_retrieve(state: dict) -> dict:
+def graph_retrieve(state: dict, *, tools=None) -> dict:
     """符合 interface_v1.md 的公开节点调用入口。"""
-    return {**state, **graph_retrieve_with_tools(state)}
+    from ..tools.factory import public_node
+    return public_node(state, graph_retrieve_with_tools, tools, kind="graph")
 
 
 def graph_retrieve_with_tools(state: dict, tools=None) -> dict:
@@ -137,24 +140,25 @@ def graph_retrieve_with_tools(state: dict, tools=None) -> dict:
             None
         )
 
-    # 4. 调用图谱检索工具
-    # 不再依赖 category_id 和 signed_days
+    # 4. 第二周图谱可依据订单快照选择窗口路径，订单节点仍负责输出 order_info。
     try:
         if tools is None:
-            from ..tools.factory import mock_tools
-            tools = mock_tools()
+            raise RuntimeError("缺少显式工具依赖；请使用公开节点入口")
 
-        result = tools.retrieve_policy(
-            product_id=product_id,
-            damage_type=damage_type
-        )
+        params = dict(product_id=product_id, damage_type=damage_type)
+        if tools.window_aware:
+            from .order_query import order_query_with_tools
+            order = order_query_with_tools(state, tools).get('order_info')
+            if order is not None:
+                params['signed_days'] = order['signed_days']
+        result = tools.retrieve_policy(**params)
 
         # 兼容原工程的 Retrieval 封装和普通字典
         row = result if isinstance(result, dict) else result.path
 
         # 5. 校验返回的四字段
         if not validate_path(row):
-            logger.warning("图谱返回结构不符合 v1.0 契约")
+            logger.warning("图谱返回结构不符合 v1.1 契约")
             return empty_result()
 
         # 6. 处理无匹配规则情况
@@ -178,13 +182,22 @@ def graph_retrieve_with_tools(state: dict, tools=None) -> dict:
         if f"Product:{product_id}" not in row["path_nodes"]:
             return empty_result()
 
-        # 8. 原样返回图谱四字段，并回填品类 ID
+        if "category_id" in row and row["category_id"] != category_id:
+            return empty_result()
+        evidence = row.get("rule_evidence")
+        # 缺失或不符合契约的标准不作推断；保留真实路径及 hops。
+        if not valid_evidence(evidence) or (damage_type is not None and evidence["damage_type"] != damage_type):
+            evidence = None
+        if evidence is not None and any(n.startswith("Standard:") for n in row["path_nodes"]) and f"Standard:{evidence['standard_id']}" not in row["path_nodes"]:
+            evidence = None
+        # 8. 原样返回图谱四字段及标准证据，不把证据拼进路径。
         return {
             "path_nodes": row["path_nodes"],
             "path_rels": row["path_rels"],
             "hops": row["hops"],
             "rule_ids": row["rule_ids"],
-            "category_id": category_id
+            "category_id": category_id,
+            "rule_evidence": evidence
         }
 
     except Exception as exc:

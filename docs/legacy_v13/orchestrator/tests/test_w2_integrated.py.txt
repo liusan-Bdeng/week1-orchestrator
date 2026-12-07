@@ -1,0 +1,66 @@
+import json
+from dataclasses import replace
+from hashlib import sha256
+from pathlib import Path
+import pytest
+from orchestrator.state import initial_state, STATE_FIELDS
+from orchestrator.graph import offline_invoke
+from orchestrator.tools.factory import W2_SEED, ROOT, FIXTURES, a_seed_tools
+from orchestrator.tools.vision_tool import CachedRecognizer
+from orchestrator.errors import ToolFailure
+from orchestrator.preflight import inspect_inputs
+from orchestrator.replay import read_runs, replay_once
+
+DATE='2026-11-28'
+def tools(demo=False): return a_seed_tools(as_of=DATE,seed_dir=W2_SEED,a_demo_policy=demo)
+def run(oid,img,*,demo=False,product=None,trace=None):
+    s=initial_state('debug',f'订单号 {oid}，申请退换'+(f'，商品编号 {product}' if product else ''),str(FIXTURES/'images'/f'{img}.png'))
+    return offline_invoke(s,tools(demo),trace,with_trace=True)
+
+@pytest.mark.parametrize('oid,img,decision,hops,standard',[
+ ('O20261125001','crack','需人工',4,'S_R1_crack'),
+ ('O20261125001','stain','需人工',4,'S_R1_stain'),
+ ('O20261125002','crack','需人工',3,None),
+ ('O20261125003','stain','需人工',4,'S_R3_stain'),
+ ('O20261128009','missing','需人工',4,'S_R3_missing'),
+ ('O20261128004','crack','需人工',4,'S_R1_crack'),
+ ('O20261128005','crack','需人工',3,None),
+ ('O20261128010','crack','需人工',3,None),
+])
+def test_w2_strict_cases(oid,img,decision,hops,standard,tmp_path):
+    trace=tmp_path/'trace.jsonl';r=run(oid,img,trace=trace);s=r.state
+    assert set(s)==STATE_FIELDS and len(s)==16 and s['error'] is None
+    assert s['decision']==decision and s['hops']==hops
+    assert (s['rule_evidence'] or {}).get('standard_id')==standard
+    assert set(s['order_info'])=={'order_id','product_id','pay_time','signed_days','status'}
+    rows=next(iter(read_runs(trace).values()));assert replay_once(rows)[0]==replay_once(rows)[0]
+
+def test_window_precedence_is_opt_in():
+    assert run('O20261128005','crack').state['decision']=='需人工'
+    assert run('O20261128005','crack',demo=True).state['decision']=='不可退换'
+
+def test_w2_package_slug_and_window():
+    path=tools().retrieve_policy(product_id='P001',damage_type='包装破损',signed_days=7).path
+    assert path['path_nodes'][-1]=='Standard:S_R1_pkg' and path['rule_evidence']['standard_id']=='S_R1_pkg'
+    out=tools().retrieve_policy(product_id='P001',damage_type='包装破损',signed_days=8).path
+    assert out['hops']==3 and out['rule_evidence'] is None
+
+def test_w2_order_missing_and_no_rule():
+    assert run('UNKNOWN','crack',product='P001').state['error']=='E03'
+    assert run('UNKNOWN','crack',product='P007').state['error']=='E02'
+
+def test_b_envelope_and_image_hash(tmp_path):
+    img=tmp_path/'t_001.png';img.write_bytes((FIXTURES/'images/crack.png').read_bytes())
+    value={'image_id':'t_001','damage_types':['裂痕'],'severity':2,'confidence':0.9,'bbox':[],'model':'doubao-vision-1.5','raw_json':'{}','error':None}
+    cache=tmp_path/'labels.json';entry={'status':'ok','source':'ark-real','image_sha256':sha256(img.read_bytes()).hexdigest(),'image_result':value}
+    cache.write_text(json.dumps({'meta':{},'items':{img.name:entry}}));assert CachedRecognizer(cache)(str(img))==value
+    img.write_bytes(b'different')
+    with pytest.raises(ToolFailure) as e:CachedRecognizer(cache)(str(img))
+    assert e.value.code=='E04'
+    with pytest.raises(ValueError):
+        cache.write_text(json.dumps({img.name:value}));CachedRecognizer(cache)
+
+def test_received_formal_data_preflight():
+    result=inspect_inputs(ROOT/'eval/tasks.json',W2_SEED/'orders.csv',ROOT/'vision/cache/labels.demo.json')
+    assert result['task_count']==20 and result['cache_sources']=={'mock-demo':20}
+    assert result['order_matches']==1 and not result['ready']

@@ -1,0 +1,51 @@
+"""C2-5 before/after comparison, intended for E's api container.
+Before = A CSV diagnostic + B mock; after = submitted A retrieve() + Neo4j + forced B Ark or real cache.
+Same task_id/query/image/date; do not turn mock results into acceptance evidence.
+"""
+import argparse, json
+from dataclasses import replace
+from pathlib import Path
+from .graph import build_graph, offline_invoke
+from .service import open_runtime
+from .state import initial_state
+from .tools.factory import a_seed_tools, A_SEED, W2_SEED
+from .tools.vision_tool import load_recognizer
+from .trace import digest
+from .replay import replay_once, read_runs
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--task-id',required=True);p.add_argument('--query',required=True);p.add_argument('--image',required=True);p.add_argument('--as-of',required=True)
+    p.add_argument('--orders');p.add_argument('--cache');p.add_argument('--snapshot',choices=['week1','week2'],default='week2');p.add_argument('--out',default='logs/compare_live');p.add_argument('--a-demo-policy',action='store_true');p.add_argument('--offline-before-only',action='store_true',help='只生成撤 mock 前诊断证据，不冒充真实联调')
+    a=p.parse_args(argv);out=Path(a.out);out.mkdir(parents=True,exist_ok=True)
+    before=out/'before.jsonl';after=out/'after.jsonl';before.write_text('',encoding='utf-8')
+    if after.exists(): after.unlink()
+    if a.a_demo_policy and not a.offline_before_only: p.error("真实联调禁止演示假设")
+    state=initial_state(a.task_id,a.query,a.image)
+    seed=W2_SEED if a.snapshot=='week2' else A_SEED
+    orders=a.orders or seed/'orders.csv'
+    tools=replace(a_seed_tools(as_of=a.as_of,seed_dir=seed,orders=orders,a_demo_policy=a.a_demo_policy),recognize=load_recognizer(live=False))
+    old=offline_invoke(state,tools,before,with_trace=True) if a.offline_before_only else build_graph(tools,before).invoke_with_trace(state)
+    report={'task_id':a.task_id,'query':a.query,'image_path':a.image,'as_of':a.as_of,'demo_policy':a.a_demo_policy,'before':{'engine':old.engine,'mode':tools.mode,'state':digest(old.state),'run_id':old.run_id},'after':None,'differences':None,'acceptance':'PENDING_REAL_CONTAINER'}
+    try:
+        if not a.offline_before_only:
+            with open_runtime(log_path=after,as_of=a.as_of,orders=orders,products=seed/'products.csv',vision_cache=a.cache,window_aware=a.snapshot=='week2',a_demo_policy=False) as app:
+                new=app.invoke_with_trace(state)
+            s=digest(new.state);b=digest(old.state)
+            report['after']={'engine':new.engine,'mode':new.trace[0]['tool_mode'],'state':s,'run_id':new.run_id}
+            report['differences']={k:{'before':b.get(k),'after':s.get(k)} for k in sorted(set(s)|set(b)) if b.get(k)!=s.get(k)}
+            meta=next((c.get('meta',{}) for c in new.trace[2]['tool_calls'] if c.get('tool')=='retrieve_policy'),{})
+            source=meta.get('source')
+            model=(s.get('image_result') or {}).get('model')
+            has_order=s.get('order_info') is not None
+            report['checks']={'real_graph':source=='neo4j-a3' and (a.snapshot=='week1' or (meta.get('adapter')=='graph.week2.retrieval.retrieve' and meta.get('query_failed') is False)),'real_vision':isinstance(model,str) and 'mock' not in model.lower(),'order_returned':has_order,'five_nodes':len(new.trace)==5,'error_free':s.get('error') is None,'replay':False}
+            rows=next(iter(read_runs(after).values()));x,_=replay_once(rows);y,_=replay_once(rows);report['checks']['replay']=x==y
+            report['acceptance']='RUN_PASS_PENDING_E_F_CONFIRMATION' if all(report['checks'].values()) else 'RUN_FAIL'
+    except Exception as exc:
+        report['execution_error']=type(exc).__name__;report['acceptance']='RUN_BLOCKED'
+    finally:
+        (out/'comparison.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        print(json.dumps(report,ensure_ascii=False,indent=2))
+    return 0 if a.offline_before_only or report['acceptance']=='RUN_PASS_PENDING_E_F_CONFIRMATION' else 1
+if __name__=='__main__': raise SystemExit(main())

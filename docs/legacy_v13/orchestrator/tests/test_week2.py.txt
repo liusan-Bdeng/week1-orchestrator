@@ -1,0 +1,121 @@
+"""C2-1..C2-5 specific local tests; HTTP is injected, never claim live calls."""
+import json
+from dataclasses import replace
+from pathlib import Path
+import pytest
+from common.error_codes import E01,E02,E03,E04
+from orchestrator.graph import offline_invoke
+from orchestrator.state import initial_state, STATE_FIELDS, NODE_ORDER
+from orchestrator.nodes.intent_route import intent_route
+from orchestrator.nodes.order_query import order_query, ORDER_FIELDS
+from orchestrator.nodes.image_understand import image_understand, VISION_FIELDS
+from orchestrator.tools.factory import a_seed_tools, A_SEED, ROOT, FIXTURES
+from orchestrator.tools.vision_tool import load_recognizer, CachedRecognizer
+from orchestrator.replay import read_runs, replay_once
+from orchestrator.errors import ToolFailure
+from orchestrator.trace import sha
+
+DATE='2026-11-28'
+
+def tools(demo=True): return a_seed_tools(as_of=DATE,a_demo_policy=demo)
+def state(order='O20261125001', product='P001', img='crack'):
+    return initial_state('w2-test',f'订单号 {order}，商品编号 {product}，申请退换',str(FIXTURES/'images'/f'{img}.png'))
+
+@pytest.mark.parametrize('query,expected,pid',[
+ ('商品编号 P001，申请退换','售后退换','P001'),
+ ('P007 退款怎么申请','售后退换','P007'),
+ ('请问商品 P005 的售后政策','售后咨询','P005'),
+ ('你好，今天有什么活动','其他',None),
+ ('@@@?? 123 ###','其他',None),
+ ('订单号 O20261125002，保修咨询','售后咨询','P005')])
+def test_c2_1_intent_contract(query,expected,pid):
+    s=initial_state('route',query);s.update(decision='不可退换',rule_ids=['R_TEST'])
+    r=intent_route(s,tools=tools())
+    assert r['intent']==expected and r['product_id']==pid and r['error'] is None
+    assert all(r[k]==s[k] for k in s if k not in ('intent','product_id','error'))
+
+@pytest.mark.parametrize('query',['','   '])
+def test_c2_1_blank_contract(query):
+    r=intent_route(initial_state('blank',query),tools=tools())
+    assert r['intent']=='其他' and r['error']==E02
+
+@pytest.mark.parametrize('oid,pid,days',[('O20261125001','P001',6),('O20261125002','P005',13),('O20261125003','P007',3)])
+def test_c2_2_order_fields(oid,pid,days):
+    s=state(oid,pid);s['product_id']=pid
+    r=order_query(s,tools=tools())
+    assert set(r['order_info'])==set(ORDER_FIELDS)
+    assert r['order_info']=={'order_id':oid,'product_id':pid,'pay_time':'2026-11-01T12:00:00+08:00','signed_days':days,'status':'已签收'}
+    assert r['error'] is None
+
+@pytest.mark.parametrize('oid,pid',[('UNKNOWN','P001'),('O20261125001','P005')])
+def test_c2_2_not_found_or_mismatch(oid,pid):
+    s=state(oid,pid);s['product_id']=pid
+    r=order_query(s,tools=tools());assert r['order_info'] is None and r['error']==E03
+
+@pytest.mark.parametrize('oid,pid,img,want,rid,days',[('O20261125001','P001','crack','可退换','R1',7),('O20261125002','P005','crack','需人工','R2',15),('O20261125003','P007','stain','不可退换','R3',7)])
+def test_c2_3_three_graph_decisions(oid,pid,img,want,rid,days):
+    r=offline_invoke(state(oid,pid,img),tools());assert r['decision']==want and r['rule_ids']==[rid] and f'窗口 {days} 天' in r['reason']
+
+
+def test_c2_3_decision_comes_from_graph():
+    t=tools();delegate=t.retrieve_policy
+    class AlteredGraph:
+        def __call__(self,**kw): return delegate(**kw)
+        def lookup_rule_details(self,**kw):
+            d=delegate.lookup_rule_details(**kw)
+            for n in d['path_nodes']:
+                if n['label']=='Rule': n['properties']['decision']='不可退换'
+            return d
+    # Same product/damage/order but altered graph decision, so no fixed category/label verdict.
+    assert offline_invoke(state(),replace(t,retrieve_policy=AlteredGraph()))['decision']=='不可退换'
+
+@pytest.mark.parametrize('img,product,order,err',[('crack','P001','O20261125001',None),('does_not_exist','P001','O20261125001',E01),('crack','P999','O20261125001',E02),('crack','P001','UNKNOWN',E03)])
+def test_c2_4_replay_all_paths(tmp_path,img,product,order,err):
+    trace=tmp_path/'trace.jsonl';r=offline_invoke(state(order,product,img),tools(),trace,with_trace=True)
+    assert set(r.state)==STATE_FIELDS and r.state['error']==err
+    rows=next(iter(read_runs(trace).values()));assert [x['node'] for x in rows]==list(NODE_ORDER)
+    a,s=replay_once(rows);b,_=replay_once(rows);assert a==b==sha(r.state)
+    if err: assert s['decision']=='需人工'
+    if not err: assert [x['tool'] for x in rows[0]['tool_calls']]==['image_check','recognize']
+
+
+def test_c2_4_replay_detects_tamper(tmp_path):
+    trace=tmp_path/'trace.jsonl';offline_invoke(state(),tools(),trace)
+    rows=[json.loads(x) for x in trace.read_text(encoding='utf-8').splitlines()];rows[2]['output_digest']['hops']=3
+    trace.write_text('\n'.join(json.dumps(r,ensure_ascii=False) for r in rows),encoding='utf-8')
+    with pytest.raises(ValueError,match='digest'):read_runs(trace)
+
+
+def test_c2_5_real_b_adapter_forces_ark(monkeypatch):
+    from vision import damage_detector as b
+    def fake_ark(*args):
+        content={'damage_types':['裂痕'],'severity':2,'confidence':0.91,'bbox':[]}
+        return json.dumps({'choices':[{'message':{'content':json.dumps(content,ensure_ascii=False)}}]}),'doubao-vision-1.5'
+    monkeypatch.setattr(b,'_call_ark',fake_ark)
+    monkeypatch.setenv('VISION_PROVIDER','mock') # C must override B's auto/default
+    t=replace(tools(),recognize=load_recognizer())
+    r=image_understand(state(),tools=t);assert set(r['image_result'])==VISION_FIELDS and r['image_result']['model']=='doubao-vision-1.5'
+    assert r['error'] is None
+
+@pytest.mark.parametrize('scene',['timeout','quota','json','unknown','mock_model'])
+def test_c2_5_b_error_boundary(monkeypatch,scene):
+    from vision import damage_detector as b
+    def fake_ark(*args):
+        if scene=='timeout':raise TimeoutError()
+        if scene=='quota':raise RuntimeError('HTTP 429')
+        if scene=='json':return 'not json','doubao-vision-1.5'
+        content={'damage_types':['未知'] if scene=='unknown' else ['裂痕'],'confidence':0.9,'bbox':[]}
+        return json.dumps({'choices':[{'message':{'content':json.dumps(content,ensure_ascii=False)}}]}),'mock-model' if scene=='mock_model' else 'doubao-vision-1.5'
+    monkeypatch.setattr(b,'_call_ark',fake_ark)
+    t=replace(tools(),recognize=load_recognizer())
+    r=offline_invoke(state(),t);assert r['error']==E04 and r['decision']=='需人工'
+    assert r['image_result'] is None
+
+
+def test_cache_never_mock_or_missing(tmp_path):
+    p=tmp_path/'labels.json';p.write_text(json.dumps({'items':{'crack.png':{'status':'ok','source':'mock-demo','image_result':{'model':'mock-test'}},'missing.png':{'status':'missing','image_result':None}}}))
+    c=CachedRecognizer(p)
+    with pytest.raises(ToolFailure) as e:c('crack.png')
+    assert e.value.code==E04
+    with pytest.raises(ToolFailure) as e:c('missing.png')
+    assert e.value.code==E01

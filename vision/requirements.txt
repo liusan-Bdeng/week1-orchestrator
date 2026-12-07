@@ -1,0 +1,8 @@
+# B 多模态感知模块依赖（Python 3.11.9-slim 容器可装；X2-1 锁定精确版本，不写区间）
+requests==2.34.2
+Pillow==10.4.0
+python-dotenv==1.2.4
+pandas==2.2.3
+
+# 可选：JSON Schema 校验（B2-3 缓存条目校验由 cache.py 标准库实现，jsonschema 非必需）
+# jsonschema==4.26.0

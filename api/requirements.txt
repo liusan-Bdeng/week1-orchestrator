@@ -1,0 +1,5 @@
+-r ../orchestrator/requirements.txt
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart==0.0.34
+fastapi-offline==1.7.7
